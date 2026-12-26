@@ -31,9 +31,24 @@ public static partial class PcMemory
     public static long Needed(HalkaConfig c, bool alone) =>
         (c.RamMb + (alone ? -512L : 512L) + (AndroidImage.TypeOf(c.Image ?? AndroidImage.Original) == "light" ? 0 : 512)) << 20;
 
-    public static void Require(HalkaConfig c, bool alone)
+    /// <summary>
+    /// What a running device will still take. Google Play devices grow to about 4.5 GB in their first minutes, so right
+    /// after a start the free memory looks larger than it is. Two of them left an 8 GB machine with 0.2 GB.
+    /// </summary>
+    public static long StillToCome(HalkaConfig c, long used) =>
+        AndroidImage.TypeOf(c.Image ?? AndroidImage.Original) == "light" ? 0 : Math.Max(0, ((c.RamMb + 2048L) << 20) - used);
+
+    /// <summary>What must be free to start this device now, with everything that is already running.</summary>
+    public static long NeededNow(HalkaPaths paths, HalkaConfig c)
     {
-        var need = Needed(c, alone);
+        var running = new DeviceManager(paths).Running();
+        return Needed(c, running.Count == 0)
+            + running.Sum(d => StillToCome(HalkaConfig.Load(paths.For(d)), new EmulatorHost(paths.For(d)).MemoryBytes()));
+    }
+
+    public static void Require(HalkaPaths paths, HalkaConfig c)
+    {
+        var need = NeededNow(paths, c);
         if (Free() is { } free && free < need)
             throw new HalkaException($"Only {free / 1073741824.0:0.0} GB of memory is free and this device needs about {need / 1073741824.0:0.0} GB. "
                 + "Close some programs or stop another device.");

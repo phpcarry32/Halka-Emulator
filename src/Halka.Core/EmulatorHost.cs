@@ -99,7 +99,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
         if (!paths.HasImage(config.Image))
             throw new HalkaException($"{AndroidImage.TitleOf(config.Image ?? "")} is not installed yet. Run: halka {(paths.Device == HalkaPaths.DefaultDevice ? "" : $"-d {paths.Device} ")}setup");
         if (Current() is { } running) return running;
-        PcMemory.Require(config, alone: new DeviceManager(paths).Running().Count == 0);
+        PcMemory.Require(paths, config);
         // Android's data grows while it runs; a full disk would damage it.
         if (new DriveInfo(paths.Home).AvailableFreeSpace < 3L << 30)
             throw new HalkaException("Less than 3 GB of disk space is free. Free some space first, so that Android's data stays safe.");

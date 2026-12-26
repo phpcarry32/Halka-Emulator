@@ -84,9 +84,9 @@ check push "" halka push "$out/note.txt"
 check "file arrived" hello halka shell "cat /sdcard/Download/note.txt"
 check pull "" halka pull /sdcard/Download/note.txt "$out/x"
 # Something has to move, or there is nothing to record.
-(for _ in $(seq 12); do halka swipe 360 1200 360 500 300; halka key home; done) > /dev/null 2>&1 &
+(for _ in $(seq 12); do halka swipe 360 1200 360 500 300; halka key home; done) > /dev/null 2>&1 & mover=$!
 check record "\.mp4" halka record 6
-wait
+kill $mover 2> /dev/null; wait $mover 2> /dev/null
 check "url" "" halka url https://example.com
 LIMIT=310 check "snapshot save" "" halka snapshot save test1
 LIMIT=310 check "snapshot list" "test1" halka snapshot list
@@ -107,6 +107,7 @@ LIMIT=200 check "stop again" Stopped halka stop
 LIMIT=200 check clone "halka-2" halka clone halka
 # The compiler's helpers from the build step hold memory that two devices need.
 dotnet build-server shutdown > /dev/null 2>&1; "$python" -c "import time; time.sleep(3)"
+if [ "$type" = light ]; then
 LIMIT=900 check "start both" "halka-2: ready" halka start --all
 grep -hE "napshot|ERROR" "$HALKA_HOME"/logs/*.log | cut -c1-200
 check devices "halka-2 .*running" halka devices
@@ -114,6 +115,14 @@ check "clone has the file" hello halka -d halka-2 shell "cat /sdcard/Download/no
 halka -d halka-2 shell "echo changed > /sdcard/Download/note.txt"
 check "original is untouched" hello halka shell "cat /sdcard/Download/note.txt"
 check "all at once" "\[halka-2\]" halka -d all key home
+else
+  # Two Google Play devices need more than the 8 GB of the test machine, so the second must be refused politely.
+  LIMIT=900 check "second Play device is refused" "halka-2: not started. Only" bash -c "halka start --all; true"
+  check "first one keeps running" hello halka shell "cat /sdcard/Download/note.txt"
+  LIMIT=200 check "stop first" Stopped halka stop
+  LIMIT=700 check "start clone alone" Ready halka -d halka-2 start
+  check "clone has the file" hello halka -d halka-2 shell "cat /sdcard/Download/note.txt"
+fi
 halka -d halka-2 screenshot "$out/clone.png"
 free -m | head -2; df -h . | tail -1
 halka devices

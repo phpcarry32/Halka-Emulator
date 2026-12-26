@@ -32,7 +32,11 @@ public class ConfigTests
         var c = new HalkaConfig { RamMb = 2560, Image = AndroidImage.Original };
         Assert.Equal(2048L << 20, PcMemory.Needed(c, alone: true));
         Assert.Equal(3072L << 20, PcMemory.Needed(c, alone: false));
-        Assert.True(PcMemory.Needed(c with { Image = "android-37.2;google_apis_playstore;x86_64" }, true) > PcMemory.Needed(c, true));
+        var play = c with { Image = "android-37.2;google_apis_playstore;x86_64" };
+        Assert.True(PcMemory.Needed(play, true) > PcMemory.Needed(c, true));
+        Assert.Equal(3584L << 20, PcMemory.StillToCome(play, 1L << 30));
+        Assert.Equal(0, PcMemory.StillToCome(play, 6L << 30));
+        Assert.Equal(0, PcMemory.StillToCome(c, 0));
     }
 
     [Fact]
@@ -329,7 +333,7 @@ public class CliTests
         Assert.Equal(0, (await Run(h, "config", "ram", "3072")).Item1);
         Assert.Equal("3072", (await Run(h, "config", "ram")).Item2.Trim());
         Assert.Equal(3, (await Run(h, "status")).Item1);
-        Assert.Contains("0.2.3", (await Run(h, "version")).Item2);
+        Assert.Contains("0.2.4", (await Run(h, "version")).Item2);
     }
 
     [Theory]
