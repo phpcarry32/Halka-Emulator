@@ -76,7 +76,11 @@ if halka shell "pm path com.android.chrome" 2> /dev/null | grep -q package; then
   visit() {
     halka close com.android.chrome > /dev/null; before=$(grep -c STUN "$out/net.log"); pages=$(grep -c "SITE /result" "$out/net.log")
     halka url "http://10.0.2.2:8101/$1" > /dev/null
-    for _ in $(seq 40); do sleep 2; [ "$(grep -c "SITE /result" "$out/net.log")" -gt "$pages" ] && break; done
+    # Chrome was closed a moment ago and sometimes loses the first address it is given, so it is given again.
+    for i in $(seq 50); do
+      sleep 2; [ "$(grep -c "SITE /result" "$out/net.log")" -gt "$pages" ] && break
+      [ $((i % 15)) = 0 ] && { echo "opened again"; halka url "http://10.0.2.2:8101/$1" > /dev/null; }
+    done
     echo "pages $(($(grep -c "SITE /result" "$out/net.log") - pages)) stun $(($(grep -c STUN "$out/net.log") - before)) $(grep "SITE /result" "$out/net.log" | tail -n 1)"
   }
   export -f visit; export out
