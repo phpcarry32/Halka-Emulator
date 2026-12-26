@@ -12,6 +12,7 @@ public sealed class Strings
         ["gaveup"] = "It keeps stopping. Change the RAM or graphics setting, then start again.",
         ["black"] = "Android runs, but the graphics driver shows no picture. Open Settings, choose Graphics: Without GPU, then stop and start.",
         ["blackAnyway"] = "Android runs, but there is no picture. Stop and start it once more.",
+        ["trayShow"] = "Show Halka", ["trayHide"] = "Hide Halka", ["trayQuit"] = "Quit",
         ["updateOffer"] = "is here", ["updateHow"] = "It takes a few seconds. Phones that are on stay on.", ["updateLater"] = "Later",
         ["updateLaterTip"] = "It installs itself when you close Halka.", ["updateCheck"] = "Check for updates", ["updateApply"] = "Update now", ["updateLooking"] = "Looking for a newer version",
         ["updateNone"] = "This is the newest version.", ["updateLoading"] = "Downloading", ["updateReady"] = "is ready. Halka restarts in a few seconds; phones that are on stay on.",

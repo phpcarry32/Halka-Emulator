@@ -37,6 +37,14 @@ jobs:
           $p.Refresh()
           if ($p.HasExited) { throw "The window closed with code $($p.ExitCode)" }
           "Window memory: $([math]::Round($p.WorkingSet64 / 1MB)) MB"
+          # Opening it again must only call the first one to the front.
+          $again = Start-Process "$dir\HalkaEmulator.exe" -PassThru
+          if (-not $again.WaitForExit(20000)) { throw "A second Halka stayed open" }
+          $p.Refresh(); if ($p.HasExited) { throw "The first Halka closed" }
+          # Win+B and Enter open the icons next to the clock, for the picture below.
+          Add-Type -Namespace W -Name K -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, int e);'
+          foreach ($k in 0x5B, 0x42) { [W.K]::keybd_event($k, 0, 0, 0) }; foreach ($k in 0x42, 0x5B) { [W.K]::keybd_event($k, 0, 2, 0) }
+          Start-Sleep 1; [W.K]::keybd_event(13, 0, 0, 0); [W.K]::keybd_event(13, 0, 2, 0); Start-Sleep 2
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
           $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height

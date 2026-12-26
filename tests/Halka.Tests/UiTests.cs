@@ -70,6 +70,35 @@ public class UiTests
         vm.ShowProgress(new(SetupStage.Downloading, Play.Package, 432_000_000, 2_466_342_817));
     }, (vm, _) => Assert.Contains("432 / 2466 MB", vm.SetupLine));
 
+    [Fact]
+    public Task The_icon_next_to_the_clock_hides_and_shows() => Session.Dispatch(() =>
+    {
+        var home = Directory.CreateTempSubdirectory("halka tray ").FullName;
+        try
+        {
+            var fleet = new Fleet(new HalkaPaths(home));
+            var w = fleet.Open(HalkaPaths.DefaultDevice);
+            w.Show();
+            var tray = new Tray(fleet, AppUpdater.Shared);
+            fleet.Find(HalkaPaths.DefaultDevice)!.Phase = Phase.Off;
+            fleet.NotifyChanged();
+            string[] Texts() => tray.Menu.Items.OfType<NativeMenuItem>().Where(i => i is not NativeMenuItemSeparator).Select(i => i.Header!).ToArray();
+            void Click(string text) => ((Avalonia.Controls.INativeMenuItemExporterEventsImplBridge)tray.Menu.Items.OfType<NativeMenuItem>().First(i => i.Header == text)).RaiseClicked();
+            Assert.Equal(["Hide Halka", "Start Android 17", "Quit"], Texts());
+            Click("Hide Halka");
+            Assert.False(w.IsVisible);
+            Click("Show Halka");
+            Assert.True(w.IsVisible);
+            var closed = false;
+            w.Closed += (_, _) => closed = true;
+            Click("Hide Halka");
+            Click("Quit");
+            Assert.True(closed);
+            Assert.Empty(fleet.Phones);
+        }
+        finally { Directory.Delete(home, true); }
+    }, CancellationToken.None);
+
     [Fact] public Task Booting() => Render("booting", (vm, _) => vm.Phase = Phase.Booting);
 
     [Fact] public Task Off() => Render("off", (vm, _) => vm.Phase = Phase.Off);

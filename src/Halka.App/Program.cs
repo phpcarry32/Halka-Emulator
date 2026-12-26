@@ -16,6 +16,7 @@ public static class Program
                 .OnBeforeUninstallFastCallback(_ => UserPath.Remove(AppContext.BaseDirectory));
         velopack.Run();
         if (args is ["--update"]) { Environment.ExitCode = AppUpdater.UpdateNow(); return; }
+        if (!OnlyOne.Claim(new Halka.Core.HalkaPaths().Home)) return;
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 

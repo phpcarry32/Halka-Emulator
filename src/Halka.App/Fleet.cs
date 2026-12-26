@@ -31,10 +31,38 @@ public sealed class Fleet(HalkaPaths home)
         }
         else
         {
-            o.Window.Activate();
+            Front(o.Window);
             if (start) _ = o.Vm.StartAsync();
         }
         return o.Window;
+    }
+
+    public IEnumerable<MainViewModel> Phones => _open.Values.Select(o => o.Vm);
+    public bool IsHidden { get; private set; }
+
+    public void ShowAll()
+    {
+        IsHidden = false;
+        foreach (var (w, _) in _open.Values.ToList()) Front(w);
+        NotifyChanged();
+    }
+
+    /// <summary>Phones that are on stay on; the icon next to the clock brings the windows back.</summary>
+    public void HideAll()
+    {
+        IsHidden = true;
+        foreach (var (w, _) in _open.Values.ToList()) w.Hide();
+        NotifyChanged();
+    }
+
+    /// <summary>Each window stops its phone properly before it goes; the program ends with the last one.</summary>
+    public void CloseAll() { foreach (var (w, _) in _open.Values.ToList()) w.Close(); }
+
+    static void Front(MainWindow w)
+    {
+        if (!w.IsVisible) w.Show();
+        if (w.WindowState == Avalonia.Controls.WindowState.Minimized) w.WindowState = Avalonia.Controls.WindowState.Normal;
+        w.Activate();
     }
 
     public MainViewModel? Find(string device) => _open.TryGetValue(device, out var o) ? o.Vm : null;
