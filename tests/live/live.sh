@@ -122,7 +122,7 @@ check "url" "" halka url https://example.com
 check "still awake after minutes" "mWakefulness=Awake" halka shell "dumpsys power | grep mWakefulness="
 LIMIT=310 check "snapshot save" "" halka snapshot save test1
 LIMIT=310 check "snapshot list" "test1" halka snapshot list
-LIMIT=310 check "snapshot load" "" halka snapshot load test1
+LIMIT=900 check "snapshot load" "" halka snapshot load test1
 LIMIT=310 check "snapshot delete" "" halka snapshot delete test1
 cat > "$out/r.gpx" <<<'<gpx><trk><trkseg><trkpt lat="23.81" lon="90.41"/><trkpt lat="23.8103" lon="90.41"/></trkseg></trk></gpx>'
 check "gps route" "Moving" halka route "$out/r.gpx" 40
@@ -135,6 +135,13 @@ halka start > /dev/null & sleep 2
 LIMIT=60 check "stop while starting" Stopped halka stop
 wait
 LIMIT=300 check "third start" Ready halka start
+# The worst case: the engine dies without a word. What was copied since the last stop must still be there.
+echo precious > "$out/note2.txt"; halka push "$out/note2.txt" > /dev/null
+if [ -r /proc/meminfo ] && command -v pkill > /dev/null; then pkill -9 qemu-system; else taskkill /F /IM qemu-system-x86_64.exe; fi
+sleep 3
+LIMIT=640 check "start after a crash" Ready halka start
+check "file survived the crash" precious halka shell "cat /sdcard/Download/note2.txt"
+check "older file too" hello halka shell "cat /sdcard/Download/note.txt"
 LIMIT=200 check "stop again" Stopped halka stop
 LIMIT=200 check clone "halka-2" halka clone halka
 # The compiler's helpers from the build step hold memory that two devices need.

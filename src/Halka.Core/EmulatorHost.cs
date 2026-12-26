@@ -113,10 +113,70 @@ public sealed class EmulatorHost(HalkaPaths paths)
             if (new EmulatorHost(paths.For(other)).Current() is { } o) busy.UnionWith([o.ConsolePort, o.ConsolePort + 1, o.GrpcPort]);
         var (console, grpc) = again is null ? PickPorts(busy) : (again.ConsolePort, again.GrpcPort);
         File.Delete(paths.WrittenFile);
-        using var p = Detached.Start(paths.EmulatorExe, BuildArgs(paths.Device, config, console, grpc, embedded, again is not null), Env, paths.LogFile);
+        var fresh = again is not null || MustStartFresh;
+        AtomicFile.Write(paths.OpenFile, fresh ? Fresh : Quick);
+        using var p = Detached.Start(paths.EmulatorExe, BuildArgs(paths.Device, config, console, grpc, embedded, fresh), Env, paths.LogFile);
         var info = new RunInfo(p.Id, console, grpc, new DateTimeOffset(p.StartTime.ToUniversalTime()), embedded);
         AtomicFile.Write(paths.RunFile, JsonSerializer.Serialize(info, HalkaJson.Default.RunInfo));
         return info;
+    }
+
+    const string Fresh = "fresh", Quick = "quick";
+
+    /// <summary>
+    /// Loading the quick-start snapshot also puts the disk back to when it was saved. After a crash, a power cut or a
+    /// restart by force that would undo everything done since, so Android then starts from its disk as it is now.
+    /// </summary>
+    public bool MustStartFresh => File.Exists(paths.OpenFile);
+
+    /// <summary>After a stop: may the next start use the snapshot without losing anything?</summary>
+    void SettleSnapshot(RunInfo r, bool wasUp)
+    {
+        if (!File.Exists(paths.OpenFile)) return;
+        var saved = new DirectoryInfo(Path.Combine(paths.AvdDir, "snapshots", "default_boot"));
+        var isNew = saved.Exists && saved.EnumerateFiles().Any(f => f.LastWriteTimeUtc > r.StartedAt.UtcDateTime);
+        // Stopped before Android was up, so nothing was done in it and the older snapshot is still right.
+        if (isNew || !wasUp && File.ReadAllText(paths.OpenFile) == Quick) File.Delete(paths.OpenFile);
+    }
+
+    /// <summary>Makes Android write new files to its disk at once instead of some time later.</summary>
+    async Task FlushAsync(RunInfo r, CancellationToken ct)
+    {
+        try { await AdbAsync(r, TimeSpan.FromSeconds(60), ct, "shell", "sync"); }
+        catch (HalkaException) { }
+    }
+
+    public async Task<string> SnapshotAsync(string action, string? name, CancellationToken ct = default)
+    {
+        var command = ConsoleCommands.Snapshot(action, name);
+        var r = Need();
+        // A snapshot holds the disk too. Files still on their way there would be empty if Android had to start again.
+        if (action is "save") await FlushAsync(r, ct);
+        try
+        {
+            var text = await ConsoleQueryAsync(command, ct, TimeSpan.FromMinutes(5));
+            if (action != "load" || await AnswersAsync(r, ct)) return text;
+        }
+        catch (HalkaException) when (action == "load" && !ct.IsCancellationRequested) { if (await AnswersAsync(r, ct)) throw; }
+        // On some PCs the engine hangs after loading. The snapshot's disk is in place by then, so start Android from it.
+        Kill(r);
+        await Task.Delay(1500, ct);
+        await WaitBootAsync(Start(HalkaConfig.Load(paths), r.Hidden, r), WatchdogPolicy.BootLimit, ct);
+        return "Android did not wake up from the snapshot, so it was started from the beginning. The files of the snapshot are there; open apps are closed.";
+    }
+
+    /// <summary>Both ways into the engine must work: Android itself and the engine's console.</summary>
+    async Task<bool> AnswersAsync(RunInfo r, CancellationToken ct)
+    {
+        for (var i = 0; i < 6; i++)
+        {
+            if (Current() is null) return false;
+            if (await IsBootedAsync(r, ct))
+                try { using var c = await ConsoleClient.ConnectAsync(r.ConsolePort, ct: ct); return true; }
+                catch (HalkaException) { }
+            await Task.Delay(2000, ct);
+        }
+        return false;
     }
 
     public async Task StopAsync(CancellationToken ct = default)
@@ -124,10 +184,12 @@ public sealed class EmulatorHost(HalkaPaths paths)
         if (Current() is not { } r) { File.Delete(paths.RunFile); return; }
         // Android keeps new files in memory for a while. Written out first, they survive whatever happens next.
         // Without this only the quick-start snapshot holds them, and a clone or a fresh start would find empty files.
+        var wasUp = false;
         for (var i = 0; i < 2; i++)
             try
             {
                 if ((await AdbAsync(r, TimeSpan.FromSeconds(60), ct, "shell", "sync && echo written")).Text != "written") break;
+                wasUp = true;
                 File.WriteAllText(paths.WrittenFile, "");
                 break;
             }
@@ -144,7 +206,9 @@ public sealed class EmulatorHost(HalkaPaths paths)
             catch (HalkaException) { await Task.Delay(1000, ct); }
         // Saving the quick-boot snapshot takes a while; only force it after that.
         for (var i = 0; asked && i < 360 && Current() is not null; i++) await Task.Delay(500, ct);
+        var byItself = asked && Current() is null;
         Kill(r);
+        if (byItself) SettleSnapshot(r, wasUp);
     }
 
     public void Kill(RunInfo r)
@@ -390,6 +454,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
     {
         var res = await AdbAsync(r, TimeSpan.FromMinutes(10), ct, args);
         if (res.Code != 0 || !res.Text.Contains("Success")) throw new HalkaException(ExplainInstall(res.Text + "\n" + res.Error));
+        await FlushAsync(r, ct);
     }
 
     /// <summary>Copies any file to the device's Download folder.</summary>
@@ -397,6 +462,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
     {
         var res = await AdbAsync(Need(), TimeSpan.FromMinutes(10), ct, "push", Path.GetFullPath(file), "/sdcard/Download/");
         if (res.Code != 0) throw new HalkaException("Copy failed. " + res.Error);
+        await FlushAsync(Need(), ct);
     }
 
     public static string ExplainInstall(string output) => output switch
@@ -453,6 +519,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
     public async Task WatchAsync(HalkaConfig config, bool embedded, Action<WatchdogAction> onAction, CancellationToken ct)
     {
         var policy = new WatchdogPolicy();
+        var flushed = Stopwatch.StartNew();
         while (!ct.IsCancellationRequested)
         {
             await Task.Delay(TimeSpan.FromSeconds(5), ct);
@@ -460,7 +527,12 @@ public sealed class EmulatorHost(HalkaPaths paths)
             // No run file means someone stopped it on purpose; a run file without a process means it crashed.
             if (r is null && !File.Exists(paths.RunFile)) return;
             var action = policy.Observe(r is not null && await IsBootedAsync(r, ct), DateTimeOffset.UtcNow);
-            if (action == WatchdogAction.None) continue;
+            if (action == WatchdogAction.None)
+            {
+                // Then a crash or a power cut costs a minute of work at most.
+                if (r is not null && flushed.Elapsed > TimeSpan.FromMinutes(1)) { await FlushAsync(r, ct); flushed.Restart(); }
+                continue;
+            }
             if (!File.Exists(paths.RunFile)) return;
             if (action == WatchdogAction.Restart)
             {

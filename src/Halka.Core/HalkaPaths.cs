@@ -36,6 +36,9 @@ public sealed class HalkaPaths
     public string AvdDir => Path.Combine(Avds, Device + ".avd");
     /// <summary>Present while the device is off and every file inside Android has reached the disk.</summary>
     public string WrittenFile => Path.Combine(AvdDir, "halka-written");
+
+    /// <summary>There from a start until the quick-start snapshot is saved again. See <see cref="EmulatorHost.MustStartFresh"/>.</summary>
+    public string OpenFile => Path.Combine(AvdDir, "halka-open");
     public string AvdIni => Path.Combine(Avds, Device + ".ini");
 
     public bool HasImage(string? image) =>

@@ -55,6 +55,19 @@ public class ConfigTests
     public void Ready_means_that_the_home_screen_is_there(string focus, bool shown) => Assert.Equal(shown, EmulatorHost.HomeShown(focus));
 
     [Fact]
+    public void After_a_crash_the_old_snapshot_is_not_loaded()
+    {
+        var paths = new HalkaPaths(Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()));
+        var host = new EmulatorHost(paths);
+        Assert.False(host.MustStartFresh);
+        Directory.CreateDirectory(paths.AvdDir);
+        File.WriteAllText(paths.OpenFile, "quick"); // left behind, because no stop took it away
+        Assert.True(host.MustStartFresh);
+        Assert.Contains("-no-snapshot-load", EmulatorHost.BuildArgs("halka", new HalkaConfig(), 5554, 8554, true, fresh: true));
+        Directory.Delete(paths.Home, true);
+    }
+
+    [Fact]
     public void Knows_a_black_picture_from_no_picture()
     {
         Assert.True(ScreenClient.NeverWritten(new byte[400]));
@@ -368,7 +381,7 @@ public class CliTests
         Assert.Equal(0, (await Run(h, "config", "ram", "3072")).Item1);
         Assert.Equal("3072", (await Run(h, "config", "ram")).Item2.Trim());
         Assert.Equal(3, (await Run(h, "status")).Item1);
-        Assert.Contains("0.3.3", (await Run(h, "version")).Item2);
+        Assert.Contains("0.3.4", (await Run(h, "version")).Item2);
     }
 
     [Theory]

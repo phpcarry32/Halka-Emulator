@@ -11,6 +11,7 @@ try
 }
 catch (OperationCanceledException) { Console.Error.WriteLine("Cancelled."); return 130; }
 catch (HalkaException e) { Console.Error.WriteLine("Error: " + e.Message); return 1; }
+catch (Grpc.Core.RpcException) { Console.Error.WriteLine("Error: The emulator stopped answering. Try: halka status"); return 1; }
 catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
 {
     Console.Error.WriteLine("Error: " + e.Message);

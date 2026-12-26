@@ -1,5 +1,8 @@
 **Windows only** (64-bit Windows 10 or 11). An early version. Download `HalkaEmulator-win-Setup.exe` and open it; nothing else is needed. Later versions arrive inside Halka itself (Settings, Check for updates).
 
+- After a crash, a power cut or a forced restart nothing goes back to an older state: Android starts from its disk as it is
+- Copied files and installed apps are written to the disk at once
+- If a snapshot does not wake up, Halka starts Android again by itself with the snapshot's files
 - Halka says "ready" only when Android's home screen is really there, not when there is just a wallpaper
 - If the state saved at the last stop is stuck, Android starts from the beginning by itself; your apps and files stay
 - No black bands beside the screen

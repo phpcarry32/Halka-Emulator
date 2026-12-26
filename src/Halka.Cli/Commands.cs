@@ -236,7 +236,7 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
             case "timezone": return await Shell(DeviceCommands.TimeZone(One(a, "timezone <Asia/Dhaka>")), ct);
             case "snapshot":
                 if (a.Length is 0 or > 2) throw Usage("snapshot <list|save|load|delete> [name]");
-                output.WriteLine(await _host.ConsoleQueryAsync(ConsoleCommands.Snapshot(a[0], a.ElementAtOrDefault(1)), ct, TimeSpan.FromMinutes(5)) is { Length: > 0 } t ? t : "Done."); return 0;
+                output.WriteLine(await _host.SnapshotAsync(a[0], a.ElementAtOrDefault(1), ct) is { Length: > 0 } t ? t : "Done."); return 0;
             case "fingerprint":
                 var finger = a.Length == 0 ? 1 : Whole(a[0], "fingerprint [1-10]");
                 await _host.ConsoleAsync(ct, ConsoleCommands.Finger(finger, true)); await Task.Delay(300, ct);
