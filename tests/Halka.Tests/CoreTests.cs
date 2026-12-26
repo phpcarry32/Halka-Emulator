@@ -477,6 +477,13 @@ public class UsageTests
 public class MacTests
 {
     [Fact]
+    public void Says_so_when_a_virtual_Mac_cannot_run_Android()
+    {
+        Assert.Contains("real Mac", EmulatorHost.WhyClosed("INFO | x\nHVF error: HV_UNSUPPORTED\n"));
+        Assert.EndsWith("something else", EmulatorHost.WhyClosed("something else"));
+    }
+
+    [Fact]
     public void Reads_the_free_memory_of_a_Mac() => Assert.Equal(16384L * (1000 + 2000 + 300), PcMemory.FromVmStat(
         "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:                1000.\nPages active:              9000.\nPages inactive:            2000.\nPages speculative:          300."));
 

@@ -299,7 +299,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
         var canRestart = true;
         while (DateTimeOffset.UtcNow < until)
         {
-            if (Current() is null) throw new HalkaException($"The emulator closed while starting.\n{LogTail()}");
+            if (Current() is null) throw new HalkaException(WhyClosed(LogTail()));
             if (await IsBootedAsync(r, ct))
             {
                 // On a slow PC the file storage comes up a little after "boot completed".
@@ -528,6 +528,10 @@ public sealed class EmulatorHost(HalkaPaths paths)
         if (res.Code != 0) throw new HalkaException("Copy failed. " + res.Error);
         await FlushAsync(Need(), ct);
     }
+
+    public static string WhyClosed(string log) => log.Contains("HV_UNSUPPORTED")
+        ? "This Mac does not let programs run Android. Inside a virtual machine that is normal; Halka needs a real Mac."
+        : "The emulator closed while starting.\n" + log;
 
     public static string ExplainInstall(string output) => output switch
     {

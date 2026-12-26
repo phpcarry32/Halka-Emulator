@@ -47,8 +47,23 @@ jobs:
           # An app that came through a browser carries this mark. What does macOS say then?
           cp -R "$app" /tmp/q.app; xattr -w com.apple.quarantine "0081;0;Safari;" /tmp/q.app; spctl -a -vv /tmp/q.app
           true
+      # GitHub's Macs with an Apple chip are virtual and have no hardware help for Android, so there it can only be tried
+      # the slow way. This does not decide over red or green.
+      - name: ARM Android without hardware help
+        if: ${{ !cancelled() && matrix.arch == 'arm64' }}
+        continue-on-error: true
+        timeout-minutes: 30
+        run: |
+          set +e
+          halka="dist/mac-app-arm64/halka"; mkdir -p out/live
+          yes yes | "$halka" setup --android 14 --type light | tr '\r' '\n' | tail -n 1
+          "$halka" start 2>&1 | tail -3
+          "$halka" config gpu swiftshader_indirect; "$halka" config cores 3
+          export HALKA_EMULATOR_ARGS="-accel off"
+          for try in 1 2 3; do date; "$halka" start 2>&1 | tail -12 | cut -c1-200 | tee out/start.txt; "$halka" status && break; done
+          "$halka" shell getprop ro.product.cpu.abi; "$halka" screenshot out/live/home.png; "$halka" stop
       - name: Real Android
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.arch == 'x64' }}
         run: |
           brew install coreutils gnu-sed grep bash > /dev/null 2>&1
           export PATH="$(brew --prefix)/opt/coreutils/libexec/gnubin:$(brew --prefix)/opt/gnu-sed/libexec/gnubin:$(brew --prefix)/opt/grep/libexec/gnubin:$(brew --prefix)/bin:$PATH"
