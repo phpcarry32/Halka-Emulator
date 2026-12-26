@@ -1,0 +1,28 @@
+name: mac poweroff
+# Temporary: what does the engine write on a Mac when Android is switched off, and when it is killed?
+on:
+  push:
+    paths: ['.github/workflows/mac-poweroff.yml']
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    env: { HALKA_HOME: /tmp/hh, DOTNET_CLI_TELEMETRY_OPTOUT: 1, DOTNET_ROLL_FORWARD: Major }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { global-json-file: global.json }
+      - run: |
+          set +e
+          dotnet publish src/Halka.Cli -c Release -r osx-x64 --self-contained -o cli > /dev/null; export PATH="$PWD/cli:$PATH"
+          yes yes | halka setup --android 14 --type light 2>/dev/null | tr '\r' '\n' | tail -n 1
+          halka config gpu swiftshader_indirect; halka config cores 3
+          halka start | tail -1
+          halka start --watch > watch.txt 2>&1 & w=$!
+          sleep 10; echo "=== switched off in Android"; halka shell "svc power shutdown"
+          for i in $(seq 24); do sleep 5; echo "$((i*5)) s: $(halka status | head -1), watcher $(kill -0 $w 2>/dev/null && echo there || echo gone), log: $(tail -n 1 $HALKA_HOME/logs/halka.log | cut -c1-120)"; [ $i = 3 ] && tail -n 25 $HALKA_HOME/logs/halka.log | cut -c1-260; done
+          echo "=== watcher said"; cat watch.txt; kill $w
+          tail -n 25 $HALKA_HOME/logs/halka.log | cut -c1-260
+          halka start | tail -1; echo "=== killed"; pkill -9 qemu-system; sleep 6; tail -n 12 $HALKA_HOME/logs/halka.log | cut -c1-260
