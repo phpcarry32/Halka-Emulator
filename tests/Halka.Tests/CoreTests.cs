@@ -55,6 +55,7 @@ public class ConfigTests
     [InlineData("  mCurrentFocus=null", false)]
     [InlineData("  mCurrentFocus=Window{4c1 u0 com.android.settings/com.android.settings.FallbackHome}", false)]
     [InlineData("  mCurrentFocus=null\n  mCurrentFocus=Window{9e2 u0 com.android.launcher3/com.android.launcher3.uioverrides.QuickstepLauncher}", true)]
+    [InlineData("  mCurrentFocus=Window{31381f6 u0 Application Not Responding: system}", false)]
     public void Ready_means_that_the_home_screen_is_there(string focus, bool shown) => Assert.Equal(shown, EmulatorHost.HomeShown(focus));
 
     [Fact]

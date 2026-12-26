@@ -363,10 +363,11 @@ public sealed class EmulatorHost(HalkaPaths paths)
 
     /// <summary>
     /// True when a real window has the focus. While Android unlocks its storage, "FallbackHome" stands in for the
-    /// home screen: it is invisible and answers to nothing.
+    /// home screen: it is invisible and answers to nothing. On a slow computer Android may also say that it does not answer itself.
     /// </summary>
     public static bool HomeShown(string focus) =>
-        focus.Split('\n').Any(l => l.Contains("mCurrentFocus=Window{") && !l.Contains("FallbackHome"));
+        focus.Split('\n').Any(l => l.Contains("mCurrentFocus=Window{") && !l.Contains("FallbackHome")
+            && !l.Contains("Not Responding: system") && !l.Contains("Not Responding: com.android.systemui"));
 
     async Task<bool> WaitHomeAsync(RunInfo r, TimeSpan limit, CancellationToken ct)
     {
@@ -384,7 +385,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
                 if (clock.Elapsed > nudge)
                 {
                     nudge += TimeSpan.FromSeconds(20);
-                    await AdbAsync(r, TimeSpan.FromSeconds(20), ct, "shell", "input keyevent KEYCODE_HOME");
+                    await AdbAsync(r, TimeSpan.FromSeconds(20), ct, "shell", "am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null; input keyevent KEYCODE_HOME");
                 }
             }
             catch (HalkaException) { }
