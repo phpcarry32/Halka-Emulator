@@ -94,6 +94,38 @@
     <Setter Property="Foreground" Value="{StaticResource Ink}" />
   </Style>
 
+  <Style Selector="Button.act.quiet:disabled /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource Hover}" />
+    <Setter Property="Foreground" Value="#8C9891" />
+  </Style>
+  <Style Selector="Button.act">
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.danger">
+    <Setter Property="Background" Value="{StaticResource Alert}" />
+  </Style>
+  <Style Selector="Button.danger:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#96301B" />
+  </Style>
+  <Style Selector="Button.paper">
+    <Setter Property="Width" Value="34" />
+    <Setter Property="Height" Value="34" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{StaticResource Ink}" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.paper:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource Hover}" />
+  </Style>
+  <Style Selector="Button.paper:disabled">
+    <Setter Property="Opacity" Value="0.3" />
+  </Style>
+  <Style Selector="Button.paper:disabled /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+
   <Style Selector="TextBlock.h">
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="FontSize" Value="15" />

@@ -1,6 +1,6 @@
 # Halka Emulator
 
-A light, open-source Android 14 emulator for Windows, with a borderless window and full control from the terminal.
+A light, open-source Android emulator for Windows, with a borderless window and full control from the terminal.
 Halka is a small front end for Google's official Android Emulator engine.
 
 ![Design preview; Android is not running in this picture](docs/design-preview.png)
@@ -11,11 +11,37 @@ Halka is a small front end for Google's official Android Emulator engine.
 
 1. Run `HalkaEmulator-win-Setup.exe`. It needs no administrator rights and adds `halka` to your terminal.
    The installer is not code-signed yet, so Windows SmartScreen may show a warning.
-2. Open Halka Emulator, read and accept Google's Android SDK license, and let it download the engine (about 1.2 GB, once).
+2. Open Halka Emulator, read and accept Google's Android SDK license, choose an Android version, and let it download that and the engine
+   (about 3 GB for Android 17 with Google Play, about 1.6 GB without Google).
 3. Press **Start**.
 
-You need 64-bit Windows 10 or 11, 8 GB RAM or more, about 10 GB of free disk space, and virtualization turned on.
+You need 64-bit Windows 10 or 11, 8 GB RAM or more, about 15 GB of free disk space, and virtualization turned on.
 `halka doctor` checks these for you.
+
+## Choose your Android
+
+Halka offers every version that Google publishes for PCs, from Android 5 to the newest one and its betas.
+New devices use Android 17 with Google Play, so Play Store and Gmail sign-in are there.
+
+```
+halka images                      halka images all
+halka new work --android 15       halka new old-phone --android 9 --type light
+halka images install 16           halka images remove "android-36;default;x86_64"
+```
+
+`--type` is `play` (Play Store), `google` (Google services only) or `light` (no Google, smallest).
+Each device keeps the version it was made with. Very old versions may not know some of the commands below.
+
+## Many devices
+
+```
+halka clone halka                 halka clone halka --count 5
+halka devices                     halka start --all
+halka -d halka-2 install app.apk  halka -d all sms 01700000000 "Hello"
+```
+
+You can create as many as your disk holds. Each running device needs about 2.5 to 4 GB of RAM, which sets how many can
+run together; the engine allows 64 at most. In the window, **Devices** does the same, and can repeat your touches on all open devices.
 
 ## Terminal
 
@@ -29,7 +55,8 @@ halka dark on                     halka rotate landscape
 halka setting set system font_scale 1.2
 halka tap 360 640                 halka type "hello"
 halka screenshot                  halka record 30
-halka push photo.jpg              halka shell
+halka push photo.jpg              halka snapshot save clean
+halka route walk.gpx 5            halka macro play login 10
 halka config ram 3072             halka help
 ```
 
@@ -41,7 +68,7 @@ to Android and the engine. `halka help` lists every command.
 ## What it cannot do
 
 - The SIM is simulated. Calls, SMS and network types are for testing and never reach a real mobile operator. 5G mode only removes the speed limit.
-- The light Android image has no Play Store and no Google Play services.
+- Google decides about Google accounts. It may still ask for a phone number or refuse a sign-in, and Halka does not hide that it is an emulator.
 - Apps built only for ARM phones may not run.
 - No emulator can promise never to hang. Halka detects it and restarts the device instead.
 

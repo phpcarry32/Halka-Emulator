@@ -7,7 +7,7 @@ using System.Text.Json;
 namespace Halka.Core;
 
 public enum SetupStage { Downloading, Verifying, Extracting, Done }
-public sealed record SetupProgress(SetupStage Stage, SdkPart Part, long Done, long Total);
+public sealed record SetupProgress(SetupStage Stage, SdkPackage Package, long Done, long Total);
 
 public sealed class SdkManager(HalkaPaths paths, HttpClient http)
 {
@@ -22,50 +22,96 @@ public sealed class SdkManager(HalkaPaths paths, HttpClient http)
     public Dictionary<string, string> Installed()
     {
         if (!File.Exists(paths.InstalledFile)) return [];
-        try { return JsonSerializer.Deserialize(File.ReadAllText(paths.InstalledFile), HalkaJson.Default.DictionaryStringString) ?? []; }
+        try
+        {
+            var have = JsonSerializer.Deserialize(File.ReadAllText(paths.InstalledFile), HalkaJson.Default.DictionaryStringString) ?? [];
+            // How the only image was called before versions could be chosen.
+            if (have.Remove("SystemImage", out var v)) have.TryAdd(AndroidImage.Original, v);
+            return have;
+        }
         catch (JsonException) { return []; }
     }
 
-    public string FolderFor(SdkPart part) => part switch
+    /// <summary>SHA-256 of the Android SDK license text the user accepted, or null.</summary>
+    public string? AcceptedLicense
     {
-        SdkPart.Emulator => Path.Combine(paths.Sdk, "emulator"),
-        SdkPart.PlatformTools => Path.Combine(paths.Sdk, "platform-tools"),
-        _ => paths.SystemImage,
-    };
+        get => File.Exists(paths.LicenseFile) ? File.ReadAllText(paths.LicenseFile).Trim() : null;
+        set => AtomicFile.Write(paths.LicenseFile, value ?? "");
+    }
 
-    public async Task<SdkPackage[]> LatestAsync(CancellationToken ct = default)
+    public string FolderFor(SdkPackage p) => p.Image is not null ? paths.ImageFolder(p.Image)
+        : Path.Combine(paths.Sdk, p.Part == SdkPart.Emulator ? "emulator" : "platform-tools");
+
+    /// <summary>Every Android version Google offers for this PC, newest first.</summary>
+    public async Task<List<AndroidImage>> ImagesAsync(CancellationToken ct = default)
+    {
+        var lists = await Task.WhenAll(SdkCatalog.ImageLists.Select(url => Fetch(url, xml => SdkCatalog.FindImages(xml, SdkCatalog.HostOs, url), ct)));
+        return AndroidImage.Sort(lists.SelectMany(l => l));
+    }
+
+    public List<string> InstalledImages() => [.. Installed().Keys.Where(k => AndroidImage.IsValid(k) && paths.HasImage(k))];
+
+    /// <summary>Deletes a downloaded Android version that no phone uses any more.</summary>
+    public void RemoveImage(string id)
+    {
+        if (!InstalledImages().Contains(id)) throw new HalkaException($"{id} is not installed.");
+        var devices = new DeviceManager(paths);
+        var users = devices.List().Where(d => HalkaConfig.Load(paths.For(d)).Image == id && Directory.Exists(paths.For(d).AvdDir)).ToList();
+        if (users.Count > 0) throw new HalkaException($"Still used by: {string.Join(", ", users)}. Delete or reset these devices first.");
+        Directory.Delete(paths.ImageFolder(id), true);
+        Remember(have => have.Remove(id));
+    }
+
+    void Remember(Action<Dictionary<string, string>> change)
+    {
+        var have = Installed();
+        change(have);
+        AtomicFile.Write(paths.InstalledFile, JsonSerializer.Serialize(have, HalkaJson.Default.DictionaryStringString));
+    }
+
+    async Task<SdkPackage[]> LatestEngineAsync(CancellationToken ct)
     {
         var os = SdkCatalog.HostOs;
         var main = await Fetch(SdkCatalog.RepositoryXml, x => x, ct);
-        var img = await Fetch(SdkCatalog.SystemImageXml, x => x, ct);
-        SdkPackage Need(SdkPackage? p, SdkPart part) =>
-            p ?? throw new HalkaException($"Google's package list has no stable {part} for {os}.");
-        return
-        [
-            Need(SdkCatalog.FindLatest(main, SdkPart.Emulator, os, SdkCatalog.RepositoryXml), SdkPart.Emulator),
-            Need(SdkCatalog.FindLatest(main, SdkPart.PlatformTools, os, SdkCatalog.RepositoryXml), SdkPart.PlatformTools),
-            Need(SdkCatalog.FindLatest(img, SdkPart.SystemImage, os, SdkCatalog.SystemImageXml), SdkPart.SystemImage),
-        ];
+        return [.. new[] { SdkPart.Emulator, SdkPart.PlatformTools }.Select(part => SdkCatalog.FindLatest(main, part, os, SdkCatalog.RepositoryXml)
+            ?? throw new HalkaException($"Google's package list has no stable {part} for {os}."))];
     }
 
-    public async Task<SdkPackage[]> SetupPackagesAsync(CancellationToken ct = default) =>
-        OperatingSystem.IsWindows() ? SdkCatalog.PinnedWindows : await LatestAsync(ct);
+    /// <summary>The newest engine, and the newest build of each Android version that is installed.</summary>
+    public async Task<SdkPackage[]> LatestAsync(CancellationToken ct = default)
+    {
+        var engine = LatestEngineAsync(ct);
+        var images = await ImagesAsync(ct);
+        var have = InstalledImages();
+        return [.. await engine, .. images.Where(i => have.Contains(i.Id)).Select(i => i.Package)];
+    }
+
+    /// <summary>What still has to be downloaded for a phone with this image.</summary>
+    public async Task<SdkPackage[]> SetupPackagesAsync(AndroidImage image, CancellationToken ct = default)
+    {
+        // Windows gets the engine this release was tested with, unless the chosen Android needs a newer one.
+        var pinned = OperatingSystem.IsWindows() && !SdkCatalog.Older(SdkCatalog.PinnedWindows[0].Version, image.MinEngine);
+        return Missing([image.Package, .. pinned ? SdkCatalog.PinnedWindows : await LatestEngineAsync(ct)]);
+    }
 
     public SdkPackage[] Missing(IEnumerable<SdkPackage> wanted)
     {
         var have = Installed();
-        return [.. wanted.Where(p => have.GetValueOrDefault(p.Part.ToString()) != p.Version || !Directory.Exists(FolderFor(p.Part)))];
+        return [.. wanted.Where(p => SdkCatalog.Older(have.GetValueOrDefault(p.Key), p.Version) || !Directory.Exists(FolderFor(p)))];
     }
 
-    public async Task InstallAsync(IEnumerable<SdkPackage> packages, HalkaConfig config,
+    public async Task InstallAsync(IEnumerable<SdkPackage> packages,
         IProgress<SetupProgress>? progress = null, CancellationToken ct = default)
     {
-        if (config.AcceptedLicense is null)
+        if (AcceptedLicense is null)
             throw new HalkaException("The Android SDK license has not been accepted. Run: halka setup");
 
         var list = packages.ToArray();
+        // Files in use cannot be replaced; a brand-new Android version can be added at any time.
+        if (list.Any(p => Directory.Exists(FolderFor(p))) && new DeviceManager(paths).Running().Count > 0)
+            throw new HalkaException("Stop every device before updating: halka stop --all");
         // Zips and their unpacked contents exist side by side for a while.
-        var need = list.Sum(p => p.Size) * 5;
+        var need = list.Sum(p => p.Size) * 4;
         Directory.CreateDirectory(paths.Home);
         var free = new DriveInfo(paths.Home).AvailableFreeSpace;
         if (free < need)
@@ -73,15 +119,13 @@ public sealed class SdkManager(HalkaPaths paths, HttpClient http)
 
         foreach (var p in list)
         {
-            var zip = Path.Combine(paths.Downloads, Path.GetFileName(new Uri(p.Url).LocalPath));
+            var zip = Path.Combine(paths.Downloads, p.Sha1[..Math.Min(8, p.Sha1.Length)] + "-" + Path.GetFileName(new Uri(p.Url).LocalPath));
             await DownloadAsync(p, zip, progress, ct);
             await Task.Run(() => Extract(p, zip, progress, ct), ct);
-            var have = Installed();
-            have[p.Part.ToString()] = p.Version;
-            AtomicFile.Write(paths.InstalledFile, JsonSerializer.Serialize(have, HalkaJson.Default.DictionaryStringString));
+            Remember(have => have[p.Key] = p.Version);
             File.Delete(zip);
         }
-        if (list.Length > 0) progress?.Report(new(SetupStage.Done, list[^1].Part, 1, 1));
+        if (list.Length > 0) progress?.Report(new(SetupStage.Done, list[^1], 1, 1));
     }
 
     internal async Task DownloadAsync(SdkPackage p, string zip, IProgress<SetupProgress>? progress, CancellationToken ct)
@@ -106,7 +150,7 @@ public sealed class SdkManager(HalkaPaths paths, HttpClient http)
         if (!await VerifyAsync(p, part, progress, ct))
         {
             File.Delete(part);
-            throw new HalkaException($"{p.Part}: checksum did not match Google's list. The file was deleted; run setup again.");
+            throw new HalkaException($"{p.Title}: checksum did not match Google's list. The file was deleted; run setup again.");
         }
         File.Move(part, zip, overwrite: true);
     }
@@ -138,14 +182,14 @@ public sealed class SdkManager(HalkaPaths paths, HttpClient http)
             have += n;
             if (Environment.TickCount64 - tick < 100) continue;
             tick = Environment.TickCount64;
-            progress?.Report(new(SetupStage.Downloading, p.Part, have, p.Size));
+            progress?.Report(new(SetupStage.Downloading, p, have, p.Size));
         }
         if (have < p.Size) throw new IOException("the connection closed early.");
     }
 
     static async Task<bool> VerifyAsync(SdkPackage p, string file, IProgress<SetupProgress>? progress, CancellationToken ct)
     {
-        progress?.Report(new(SetupStage.Verifying, p.Part, 0, p.Size));
+        progress?.Report(new(SetupStage.Verifying, p, 0, p.Size));
         if (new FileInfo(file).Length != p.Size) return false;
         await using var s = File.OpenRead(file);
         return Convert.ToHexStringLower(await SHA1.HashDataAsync(s, ct)) == p.Sha1;
@@ -154,7 +198,7 @@ public sealed class SdkManager(HalkaPaths paths, HttpClient http)
     /// <summary>Unpacks next to the target and swaps it in, so a failure never leaves a half-installed engine.</summary>
     internal void Extract(SdkPackage p, string zip, IProgress<SetupProgress>? progress, CancellationToken ct)
     {
-        var target = FolderFor(p.Part);
+        var target = FolderFor(p);
         var staging = target + ".new";
         var old = target + ".old";
         if (Directory.Exists(staging)) Directory.Delete(staging, true);
@@ -188,7 +232,7 @@ public sealed class SdkManager(HalkaPaths paths, HttpClient http)
                 }
                 e.ExtractToFile(dest, overwrite: true);
                 done += e.Length;
-                progress?.Report(new(SetupStage.Extracting, p.Part, done, total));
+                progress?.Report(new(SetupStage.Extracting, p, done, total));
             }
         }
 

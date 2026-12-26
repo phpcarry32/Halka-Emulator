@@ -14,7 +14,7 @@ public static partial class DeviceCommands
 
     public static string Quote(string s) => "'" + s.Replace("'", "'\\''") + "'";
 
-    static string App(string p) => Package().IsMatch(p) ? p : throw new HalkaException($"'{p}' is not an app id such as com.example.app. See: halka apps");
+    public static string App(string p) => Package().IsMatch(p) ? p : throw new HalkaException($"'{p}' is not an app id such as com.example.app. See: halka apps");
     static bool OnOff(string v, string what) => v switch { "on" => true, "off" => false, _ => throw new HalkaException($"{what} must be on or off.") };
     static int Range(string v, int min, int max, string what) =>
         int.TryParse(v, out var n) && n >= min && n <= max ? n : throw new HalkaException($"{what} must be from {min} to {max}.");
@@ -45,7 +45,7 @@ public static partial class DeviceCommands
         ["back"] = "KEYCODE_BACK", ["home"] = "KEYCODE_HOME", ["recents"] = "KEYCODE_APP_SWITCH", ["power"] = "KEYCODE_POWER",
         ["wake"] = "KEYCODE_WAKEUP", ["sleep"] = "KEYCODE_SLEEP", ["menu"] = "KEYCODE_MENU", ["enter"] = "KEYCODE_ENTER",
         ["delete"] = "KEYCODE_DEL", ["tab"] = "KEYCODE_TAB", ["volume-up"] = "KEYCODE_VOLUME_UP", ["volume-down"] = "KEYCODE_VOLUME_DOWN",
-        ["mute"] = "KEYCODE_VOLUME_MUTE", ["play"] = "KEYCODE_MEDIA_PLAY_PAUSE",
+        ["paste"] = "KEYCODE_PASTE", ["mute"] = "KEYCODE_VOLUME_MUTE", ["play"] = "KEYCODE_MEDIA_PLAY_PAUSE",
     };
 
     public static string Key(string name) => Keys.TryGetValue(name.ToLowerInvariant(), out var k)
@@ -70,6 +70,17 @@ public static partial class DeviceCommands
         "portrait" or "landscape" => $"settings put system accelerometer_rotation 0 && settings put system user_rotation {(v == "portrait" ? 0 : 1)}",
         _ => throw new HalkaException("Rotate must be auto, portrait or landscape."),
     };
+
+    public static string Volume(string percent) =>
+        $"cmd media_session volume --stream 3 --set {(int)Math.Round(Range(percent, 0, 100, "Volume") * 15 / 100.0)}";
+
+    [GeneratedRegex(@"^[A-Za-z0-9.-]+:[0-9]{1,5}$")] private static partial Regex HostPort();
+    public static string Proxy(string v) => v == "off" ? "settings put global http_proxy :0"
+        : HostPort().IsMatch(v) ? "settings put global http_proxy " + v : throw new HalkaException("Proxy must be host:port, or off.");
+
+    [GeneratedRegex(@"^[A-Za-z]+(/[A-Za-z0-9_+-]+)+$")] private static partial Regex Zone();
+    public static string TimeZone(string v) => Zone().IsMatch(v) ? "cmd alarm set-timezone " + v
+        : throw new HalkaException("Give a time zone such as Asia/Dhaka.");
 
     public static string FontSize(string v) =>
         double.TryParse(v, CultureInfo.InvariantCulture, out var d) && d is >= 0.5 and <= 2

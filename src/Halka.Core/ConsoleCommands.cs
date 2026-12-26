@@ -49,6 +49,17 @@ public static partial class ConsoleCommands
     public static string Signal(int bars) => bars is >= 0 and <= 4
         ? $"gsm signal-profile {bars}" : throw new HalkaException("Signal must be from 0 to 4.");
 
+    [GeneratedRegex("^[A-Za-z0-9_-]{1,40}$")] private static partial Regex SnapshotName();
+    public static string Snapshot(string action, string? name = null) => action switch
+    {
+        "list" => "avd snapshot list",
+        "save" or "load" or "delete" when name is not null && SnapshotName().IsMatch(name) => $"avd snapshot {action} {name}",
+        _ => throw new HalkaException("Use: halka snapshot <list|save|load|delete> [name]  (letters, digits, - and _)"),
+    };
+
+    /// <summary>Touches the simulated fingerprint sensor, for testing an app's fingerprint screen.</summary>
+    public static string Finger(int id, bool down) => down ? $"finger touch {id}" : "finger remove";
+
     public static string Gps(double lat, double lon)
     {
         if (!(lat is >= -90 and <= 90 && lon is >= -180 and <= 180))

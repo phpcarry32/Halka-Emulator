@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
@@ -18,7 +19,8 @@ public partial class MainWindow : Window
     const double PanelWidth = 292;
     ScreenClient? _screen;
     WriteableBitmap? _bitmap;
-    bool _touching, _closing;
+    bool _touching, _closing, _swallowText;
+    Point _lastPoint;
     long _lastMove;
 
     MainViewModel Vm => (MainViewModel)DataContext!;
@@ -31,7 +33,20 @@ public partial class MainWindow : Window
         Stage.PointerPressed += (s, e) => { if (!Vm.IsRunning) OnDrag(s, e); };
         AddHandler(PointerPressedEvent, OnEdgePressed, RoutingStrategies.Tunnel);
         AddHandler(PointerMovedEvent, (_, e) => Cursor = CursorFor(EdgeAt(e.GetPosition(this))), RoutingStrategies.Tunnel);
-        Screen.PointerPressed += (_, e) => { if (!Vm.IsRunning) return; _touching = true; e.Pointer.Capture(Screen); Screen.Focus(); Touch(e.GetPosition(Screen), true); };
+        Screen.PointerPressed += (_, e) =>
+        {
+            if (!Vm.IsRunning) return;
+            Screen.Focus();
+            // As on other emulators, the right mouse button is Back.
+            if (e.GetCurrentPoint(Screen).Properties.IsRightButtonPressed) { Vm.Input(new() { Key = "GoBack" }); return; }
+            var p = e.GetPosition(Screen);
+            if (Vm.PickSpot(p.X / Screen.Bounds.Width, p.Y / Screen.Bounds.Height)) return;
+            _touching = true;
+            e.Pointer.Capture(Screen);
+            Touch(p, true);
+        };
+        Screen.PointerCaptureLost += (_, _) => { if (_touching) { _touching = false; Touch(_lastPoint, false); } };
+        Screen.PointerWheelChanged += OnWheel;
         Screen.PointerMoved += (_, e) =>
         {
             // Mice report up to 1000 times a second; the device only needs about 120.
@@ -40,23 +55,34 @@ public partial class MainWindow : Window
             Touch(e.GetPosition(Screen), true);
         };
         Screen.PointerReleased += (_, e) => { if (_touching) { _touching = false; Touch(e.GetPosition(Screen), false); } };
-        Screen.KeyDown += (_, e) => { if (KeyName(e.Key) is { } k) { e.Handled = true; Send(s => s.KeyAsync(k)); } };
-        Screen.TextInput += (_, e) => { if (e.Text is { Length: > 0 } t && !char.IsControl(t[0])) Send(s => s.TextAsync(t)); };
+        Screen.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.V && e.KeyModifiers == KeyModifiers.Control) { e.Handled = true; _ = PasteAsync(); return; }
+            if (Vm.MappedKey(e.Key.ToString(), true)) { _swallowText = true; e.Handled = true; return; }
+            _swallowText = false;
+            if (KeyName(e.Key) is { } k) { e.Handled = true; Vm.Input(new() { Key = k }); }
+        };
+        Screen.KeyUp += (_, e) => e.Handled = Vm.MappedKey(e.Key.ToString(), false);
+        Screen.TextInput += (_, e) => { if (!_swallowText && e.Text is { Length: > 0 } t && !char.IsControl(t[0])) Vm.Input(new() { Text = t }); };
+        AddHandler(KeyDownEvent, (_, e) => { if (e.Key == Key.F11) { e.Handled = true; ToggleFullScreen(); } }, RoutingStrategies.Tunnel);
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DragOverEvent, (_, e) => e.DragEffects = Vm.IsRunning ? DragDropEffects.Copy : DragDropEffects.None);
-        AddHandler(DragDrop.DropEvent, (_, e) => _ = Vm.InstallAsync(Paths(e.DataTransfer.TryGetFiles())));
+        AddHandler(DragDrop.DropEvent, (_, e) => _ = Vm.TakeFilesAsync(Paths(e.DataTransfer.TryGetFiles())));
         DataContextChanged += (_, _) => Hook();
     }
 
     void Hook()
     {
         if (DataContext is not MainViewModel vm) return;
+        vm.CloseRequested = Close;
         vm.Connected += (r, ct) => _ = StreamAsync(r, ct);
-        vm.Disconnected += () => { _screen?.Dispose(); _screen = null; Screen.Source = null; _bitmap = null; };
+        vm.Disconnected += () => { _screen?.Dispose(); _screen = null; vm.Client = null; Screen.Source = null; _bitmap = null; };
         vm.PropertyChanged += (_, e) =>
         {
             // The panel grows the window instead of squeezing the phone screen.
             if (e.PropertyName == nameof(MainViewModel.PanelOpen)) FitPanel(vm.PanelOpen);
+            if (e.PropertyName == nameof(MainViewModel.Rotation)) Turn(vm.Rotation);
+            if (e.PropertyName == nameof(MainViewModel.IsRunning) && vm.IsRunning) FitScreen(_wide);
         };
     }
 
@@ -69,6 +95,65 @@ public partial class MainWindow : Window
         Width = Math.Max(MinWidth, Width + (open ? PanelWidth : -PanelWidth));
     }
 
+    /// <summary>Shows the picture upright and reshapes the window to match. Touches follow by themselves, because
+    /// pointer positions are read in the picture's own coordinates.</summary>
+    void Turn(int quarter)
+    {
+        Turner.LayoutTransform = quarter == 0 ? null : new Avalonia.Media.RotateTransform(quarter * -90);
+        var wide = quarter % 2 == 1;
+        if (wide != _wide) FitScreen(_wide = wide);
+    }
+    bool _wide;
+
+    /// <summary>Gives the window the shape of the phone's screen, so that no bands are left around the picture.</summary>
+    void FitScreen(bool wide)
+    {
+        if (WindowState != WindowState.Normal) return;
+        double shorter = Math.Min(Vm.Config.Width, Vm.Config.Height), longer = Math.Max(Vm.Config.Width, Vm.Config.Height);
+        if (Vm.Config.Width > Vm.Config.Height) wide = !wide;
+        var extra = 52 + (_panelShown ? PanelWidth : 0);
+        var room = Screens.ScreenFromWindow(this) is { } s ? new Size(s.WorkingArea.Width / s.Scaling, s.WorkingArea.Height / s.Scaling) * 0.94 : new Size(1366, 768);
+        var size = wide ? Math.Min(1240, Math.Min(room.Width - extra, room.Height * longer / shorter)) : Math.Min(780, room.Height);
+        (Width, Height) = wide ? (extra + size, size * shorter / longer) : (extra + size * shorter / longer, size);
+    }
+
+    void ToggleFullScreen() => WindowState = WindowState == WindowState.FullScreen ? WindowState.Normal : WindowState.FullScreen;
+    void OnFullScreen(object? sender, RoutedEventArgs e) => ToggleFullScreen();
+
+    /// <summary>Pastes only when asked: the PC's clipboard may hold passwords, so it is never shared on its own.</summary>
+    async Task PasteAsync()
+    {
+        if (_screen is not { } s || Clipboard is not { } c || await c.TryGetTextAsync() is not { Length: > 0 } text) return;
+        try { await s.SetClipboardAsync(text); } catch (Exception e) when (e is RpcException or ObjectDisposedException) { return; }
+        await Vm.PressKeyCommand.ExecuteAsync("paste");
+    }
+
+    /// <summary>Text copied inside Android reaches the PC while this window is the one in use.</summary>
+    async Task CopyFromAndroidAsync(ScreenClient client, CancellationToken ct)
+    {
+        try
+        {
+            await foreach (var text in client.ClipboardAsync(ct))
+                if (IsActive && text.Length > 0 && Clipboard is { } c) await c.SetTextAsync(text);
+        }
+        catch (Exception e) when (e is RpcException or OperationCanceledException or ObjectDisposedException) { }
+    }
+
+    /// <summary>One notch of the wheel becomes a short swipe.</summary>
+    async void OnWheel(object? sender, PointerWheelEventArgs e)
+    {
+        if (!Vm.IsRunning || _touching || _scrolling) return;
+        _scrolling = true;
+        var p = e.GetPosition(Screen);
+        // Turned pictures scroll along their own axis.
+        var step = Vm.Rotation switch { 1 => new Point(-1, 0), 2 => new Point(0, -1), 3 => new Point(1, 0), _ => new Point(0, 1) } * (Math.Sign(e.Delta.Y) * Screen.Bounds.Height * 0.02);
+        Touch(p, true);
+        for (var i = 0; i < 6; i++) { p += step; Touch(p, true); await Task.Delay(12); }
+        Touch(p, false);
+        _scrolling = false;
+    }
+    bool _scrolling;
+
     // ---- live screen ----
     async Task StreamAsync(RunInfo run, CancellationToken ct)
     {
@@ -78,8 +163,9 @@ public partial class MainWindow : Window
             ScreenClient? client = null;
             try
             {
-                client = new ScreenClient(run.GrpcPort, ScreenClient.FindToken(run.GrpcPort));
-                _screen = client;
+                client = new ScreenClient(run.GrpcPort, Discovery.Token(Vm.Paths, run.GrpcPort));
+                _screen = Vm.Client = client;
+                _ = CopyFromAndroidAsync(client, ct);
                 await foreach (var f in client.FramesAsync(Vm.Config.Width, Vm.Config.Height, ct)) Show(f);
             }
             catch (Exception e) when (e is RpcException or OperationCanceledException or ObjectDisposedException or IOException or HttpRequestException) { }
@@ -102,17 +188,8 @@ public partial class MainWindow : Window
     void Touch(Point p, bool down)
     {
         if (Screen.Bounds.Width <= 0 || Screen.Bounds.Height <= 0) return;
-        var x = (int)Math.Clamp(p.X / Screen.Bounds.Width * Vm.Config.Width, 0, Vm.Config.Width - 1);
-        var y = (int)Math.Clamp(p.Y / Screen.Bounds.Height * Vm.Config.Height, 0, Vm.Config.Height - 1);
-        Send(s => s.TouchAsync(x, y, down));
-    }
-
-    async void Send(Func<ScreenClient, Task> action)
-    {
-        if (_screen is not { } s) return;
-        // A lost tap is harmless; the stream loop and the watchdog deal with a dead connection.
-        try { await action(s); }
-        catch (Exception e) when (e is RpcException or OperationCanceledException or ObjectDisposedException) { }
+        _lastPoint = p;
+        Vm.Input(new() { X = Math.Clamp(p.X / Screen.Bounds.Width, 0, 1), Y = Math.Clamp(p.Y / Screen.Bounds.Height, 0, 1), Down = down });
     }
 
     static string? KeyName(Key k) => k switch
@@ -122,7 +199,7 @@ public partial class MainWindow : Window
         Key.Home => "GoHome", _ => null,
     };
 
-    void OnNavKey(object? sender, RoutedEventArgs e) => Send(s => s.KeyAsync((string)((Button)sender!).Tag!));
+    void OnNavKey(object? sender, RoutedEventArgs e) => Vm.Input(new() { Key = (string)((Button)sender!).Tag! });
 
     // ---- files ----
     static List<string> Paths(IEnumerable<IStorageItem>? items) =>
@@ -133,9 +210,9 @@ public partial class MainWindow : Window
         var files = await StorageProvider.OpenFilePickerAsync(new()
         {
             AllowMultiple = true,
-            FileTypeFilter = [new FilePickerFileType("Android APK") { Patterns = ["*.apk"] }],
+            FileTypeFilter = [new FilePickerFileType("Android APK") { Patterns = ["*.apk", "*.apks", "*.xapk", "*.apkm"] }],
         });
-        await Vm.InstallAsync(Paths(files));
+        await Vm.TakeFilesAsync(Paths(files));
     }
 
     // ---- borderless window ----

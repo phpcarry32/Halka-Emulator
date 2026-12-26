@@ -1,4 +1,6 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Threading.Channels;
 using Avalonia.Media;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -11,24 +13,58 @@ public enum Phase { Setup, Off, Booting, Running, Stopping }
 
 public sealed record Choice(string Value, string Label) { public override string ToString() => Label; }
 
-public partial class MainViewModel : ObservableObject
+/// <summary>One line of the device list.</summary>
+public partial class DeviceRow(string name, string kind, bool running, bool isOriginal) : ObservableObject
+{
+    public string Name => name;
+    public string Kind => kind;
+    public bool Running => running;
+    public bool Stopped => !running;
+    public bool CanDelete => !running && !isOriginal;
+    [ObservableProperty] private bool _confirming;
+}
+
+public sealed record KeyRow(string Key, string Spot);
+public sealed record SetupItem(string Name, string Size);
+
+public partial class MainViewModel : ObservableObject, IDisposable
 {
     static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan };
+    readonly Fleet _fleet;
     readonly EmulatorHost _host;
     readonly SdkManager _sdk;
     CancellationTokenSource? _session;
     CancellationTokenSource? _setup;
     CancellationTokenSource? _noticeTimer;
 
-    public MainViewModel(HalkaPaths paths)
+    public MainViewModel(Fleet fleet, HalkaPaths paths)
     {
+        _fleet = fleet;
         _host = new(paths);
         _sdk = new(paths, Http);
         try { _config = HalkaConfig.Load(paths); }
         catch (HalkaException e) { _config = HalkaConfig.DefaultsForThisPc(); _notice = e.Message; _noticeIsError = true; }
-        _phase = paths.IsInstalled ? Phase.Off : Phase.Setup;
+        _phase = paths.HasImage(_config.Image) ? Phase.Off : Phase.Setup;
         BuildChoices();
+        RefreshDevices();
+        RefreshMacros();
+        RefreshKeys();
+        _fleet.Changed += OnFleetChanged;
+        _ = SendInputAsync();
     }
+
+    public string Title => _host.Paths.Device == HalkaPaths.DefaultDevice ? "Halka Emulator" : $"{_host.Paths.Device} - Halka";
+    public string DeviceName => _host.Paths.Device;
+
+    public void Dispose()
+    {
+        _fleet.Changed -= OnFleetChanged;
+        _input.Writer.TryComplete();
+        _macroRun?.Cancel();
+        _setup?.Cancel();
+    }
+
+    void OnFleetChanged() => Dispatcher.UIThread.Post(() => { RefreshDevices(); RefreshMacros(); OnPropertyChanged(nameof(Sync)); });
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Facts), nameof(RamGb), nameof(Watchdog), nameof(QuickBoot))]
     private HalkaConfig _config;
@@ -56,15 +92,16 @@ public partial class MainViewModel : ObservableObject
     }));
 
     public Strings L { get; } = new();
+    public HalkaPaths Paths => _host.Paths;
 
     // ---- memory "weight" ----
     [ObservableProperty, NotifyPropertyChangedFor(nameof(WeightText), nameof(WeightPercent))] private long _memoryBytes;
-    static readonly long PcMemory = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
-    public long PcMemoryBytes { get; set; } = PcMemory;
+    static readonly long PcTotal = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
+    public long PcMemoryBytes { get; set; } = PcTotal;
     public string WeightText => string.Create(CultureInfo.InvariantCulture, $"{MemoryBytes / 1073741824.0:0.0} / {PcMemoryBytes / 1073741824.0:0} GB");
     public double WeightPercent => 100.0 * MemoryBytes / PcMemoryBytes;
     public string RamGb => string.Create(CultureInfo.InvariantCulture, $"{Config.RamMb / 1024.0:0.#} GB");
-    public string Facts => $"Android 14  ·  {RamGb} RAM  ·  {Config.Cores} {L["coresUnit"]}";
+    public string Facts => AndroidImage.TitleOf(Config.Image!) + $"\n{RamGb} RAM  ·  {Config.Cores} {L["coresUnit"]}";
 
     // ---- notices ----
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasNotice))] private string? _notice;
@@ -94,12 +131,19 @@ public partial class MainViewModel : ObservableObject
     }
 
     // ---- side panel ----
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(PanelOpen), nameof(SimOpen), nameof(SettingsOpen), nameof(PanelTitle))] private string _panel = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(PanelOpen), nameof(SimOpen), nameof(SettingsOpen), nameof(DevicesOpen), nameof(ToolsOpen), nameof(PanelTitle))] private string _panel = "";
     public bool PanelOpen => Panel != "";
     public bool SimOpen => Panel == "sim";
+    public bool DevicesOpen => Panel == "devices";
+    public bool ToolsOpen => Panel == "tools";
     public bool SettingsOpen => Panel == "settings";
     public string PanelTitle => PanelOpen ? L[Panel] : "";
-    [RelayCommand] void TogglePanel(string name) => Panel = Panel == name ? "" : name;
+    [RelayCommand]
+    void TogglePanel(string name)
+    {
+        Panel = Panel == name ? "" : name;
+        if (DevicesOpen) _ = Try(LoadImagesAsync);
+    }
 
     // ---- setup ----
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasLicense), nameof(NeedsLicense))] private string? _licenseText;
@@ -107,12 +151,40 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(NotDownloading)), NotifyCanExecuteChangedFor(nameof(DownloadCommand))] private bool _isDownloading;
     [ObservableProperty] private double _setupPercent;
     [ObservableProperty] private string _setupLine = "";
+    /// <summary>Android versions to choose from. Starts with what is known without asking Google.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShownImages))] private List<AndroidImage> _images = [];
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShownImages))] private bool _showAllImages;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(SetupItems)), NotifyCanExecuteChangedFor(nameof(DownloadCommand)), NotifyCanExecuteChangedFor(nameof(NewDeviceCommand))]
+    private AndroidImage? _chosenImage;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasImages))] private bool _imagesLoaded;
+    public bool HasImages => ImagesLoaded;
+
+    public List<AndroidImage> ShownImages => ShowAllImages ? Images
+        : [.. Images.Where(i => !(AndroidImage.IsBeta(i.Id) || AndroidImage.HasLargePages(i.Id) || i.Id.Contains("-ext")))];
+
+    partial void OnShowAllImagesChanged(bool value) => ChosenImage ??= ShownImages.FirstOrDefault();
+
+    public void SetImages(List<AndroidImage> images)
+    {
+        Images = images;
+        ImagesLoaded = images.Count > 0;
+        var want = IsSetup ? Config.Image : AndroidImage.Recommended;
+        ChosenImage = ShownImages.FirstOrDefault(i => i.Id == want) ?? ShownImages.FirstOrDefault();
+    }
+
+    async Task LoadImagesAsync() { if (!ImagesLoaded) SetImages(await _sdk.ImagesAsync()); }
+
+    public SetupItem[] SetupItems =>
+    [
+        new(ChosenImage?.Title ?? AndroidImage.TitleOf(Config.Image!), ChosenImage?.Size ?? ""),
+        .. _host.Paths.IsInstalled ? Array.Empty<SetupItem>() : [new(L["Emulator"], "457 MB"), new(L["PlatformTools"], "8 MB")],
+    ];
     public bool HasLicense => LicenseText is not null;
     public bool NeedsLicense => LicenseText is null;
     public bool NotDownloading => !IsDownloading;
-    bool CanDownload => Accepted && !IsDownloading;
+    bool CanDownload => Accepted && ChosenImage is not null && !IsDownloading;
 
-    [RelayCommand] Task LoadLicense() => Try(async () => LicenseText = await _sdk.FetchLicenseAsync());
+    [RelayCommand] Task LoadLicense() => Try(async () => { await LoadImagesAsync(); LicenseText = await _sdk.FetchLicenseAsync(); });
 
     [RelayCommand(CanExecute = nameof(CanDownload))]
     Task Download() => Try(async () =>
@@ -121,10 +193,14 @@ public partial class MainViewModel : ObservableObject
         _setup = new();
         try
         {
-            SaveConfig(Config with { AcceptedLicense = SdkCatalog.LicenseHash(LicenseText!) });
-            var packages = _sdk.Missing(await _sdk.SetupPackagesAsync(_setup.Token));
-            await _sdk.InstallAsync(packages, Config, new Progress<SetupProgress>(ShowProgress), _setup.Token);
+            _sdk.AcceptedLicense = SdkCatalog.LicenseHash(LicenseText!);
+            var image = ChosenImage!;
+            _fleet.Devices.SetImage(DeviceName, image.Id);
+            Config = HalkaConfig.Load(_host.Paths);
+            var packages = await _sdk.SetupPackagesAsync(image, _setup.Token);
+            await _sdk.InstallAsync(packages, new Progress<SetupProgress>(ShowProgress), _setup.Token);
             Phase = Phase.Off;
+            _fleet.NotifyChanged();
         }
         finally { IsDownloading = false; }
     });
@@ -135,23 +211,35 @@ public partial class MainViewModel : ObservableObject
     {
         SetupPercent = p.Total > 0 ? 100.0 * p.Done / p.Total : 0;
         var size = p.Stage == SetupStage.Downloading ? $"  {p.Done / 1e6:0} / {p.Total / 1e6:0} MB" : "";
-        SetupLine = $"{L[p.Part.ToString()]}: {L["stage" + p.Stage]}{size}";
+        SetupLine = $"{p.Package.Title}: {L["stage" + p.Stage]}{size}";
     }
 
     // ---- power ----
     public event Action<RunInfo, CancellationToken>? Connected;
     public event Action? Disconnected;
 
-    public Task InitAsync() => Try(async () =>
+    public Task InitAsync(bool start = false) => Try(async () =>
     {
+        // Another window may have finished the download since this one was created.
+        if (Phase == Phase.Setup && _host.Paths.HasImage(Config.Image)) Phase = Phase.Off;
         // Reattach when the device was left running or was started from the terminal.
-        if (Phase == Phase.Off && _host.Current() is { } r) await AttachAsync(r);
+        if (Phase == Phase.Setup)
+        {
+            // Offers the versions right away; without internet the license button reports the problem.
+            try { await LoadImagesAsync(); } catch (HalkaException) { }
+        }
+        else if (Phase == Phase.Off && _host.Current() is { } r) await AttachAsync(r);
+        else if (Phase == Phase.Off && start) await StartNowAsync();
     });
+
+    public Task StartAsync() => InitAsync(true);
+
+    async Task StartNowAsync() => await AttachAsync(await Task.Run(() => _host.Start(Config, embedded: true)));
 
     [RelayCommand]
     Task TogglePower() => Try(async () =>
     {
-        if (Phase == Phase.Off) await AttachAsync(_host.Start(Config, embedded: true));
+        if (Phase == Phase.Off) await StartNowAsync();
         else if (IsLive) await ShutDownAsync();
     });
 
@@ -161,10 +249,10 @@ public partial class MainViewModel : ObservableObject
         Phase = Phase.Stopping;
         EndSession();
         try { await _host.StopAsync(); }
-        finally { Phase = Phase.Off; }
+        finally { Phase = Phase.Off; _fleet.NotifyChanged(); }
     }
 
-    void EndSession() { _session?.Cancel(); _session = null; MemoryBytes = 0; Disconnected?.Invoke(); }
+    void EndSession() { _session?.Cancel(); _session = null; MemoryBytes = 0; IsRecordingScreen = false; Disconnected?.Invoke(); }
 
     async Task AttachAsync(RunInfo r)
     {
@@ -173,10 +261,12 @@ public partial class MainViewModel : ObservableObject
         var ct = session.Token;
         Connected?.Invoke(r, ct);
         _ = PollMemoryAsync(ct);
+        _fleet.NotifyChanged();
         try
         {
             await _host.WaitBootAsync(r, WatchdogPolicy.BootLimit, ct);
             Phase = Phase.Running;
+            _ = PollRotationAsync(r, ct);
         }
         catch (HalkaException) when (!ct.IsCancellationRequested)
         {
@@ -207,6 +297,27 @@ public partial class MainViewModel : ObservableObject
         _ = Try(async () => { await _host.WaitBootAsync(again, WatchdogPolicy.BootLimit, session.Token); Phase = Phase.Running; });
     }
 
+    /// <summary>0 to 3 quarter turns, as Android reports them. Apps such as games turn the screen on their own.</summary>
+    [ObservableProperty] private int _rotation;
+
+    async Task PollRotationAsync(RunInfo r, CancellationToken ct)
+    {
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                try
+                {
+                    var res = await _host.AdbAsync(r, TimeSpan.FromSeconds(10), ct, "shell", "dumpsys display | grep -m1 -o 'mCurrentOrientation=[0-3]'");
+                    if (res.Text.Length > 0 && char.IsDigit(res.Text[^1])) Rotation = res.Text[^1] - '0';
+                }
+                catch (HalkaException) { }
+                await Task.Delay(1500, ct);
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
     async Task PollMemoryAsync(CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
@@ -221,16 +332,19 @@ public partial class MainViewModel : ObservableObject
     }
 
     // ---- device actions ----
-    public Task InstallAsync(IReadOnlyList<string> files) => Try(async () =>
+    /// <summary>Installs apps and copies every other file to the device's Download folder.</summary>
+    public Task TakeFilesAsync(IReadOnlyList<string> files) => Try(async () =>
     {
-        foreach (var f in files)
+        foreach (var f in files.Where(File.Exists))
         {
-            Say($"{L["installing"]}: {Path.GetFileName(f)}");
-            _noticeTimer?.Cancel();
-            await _host.InstallApkAsync(f);
-            Say($"{L["installed"]}: {Path.GetFileName(f)}");
+            var app = EmulatorHost.Installable.Contains(Path.GetExtension(f).ToLowerInvariant());
+            Hold($"{L["installing"]}: {Path.GetFileName(f)}");
+            if (app) await _host.InstallApkAsync(f); else await _host.PushAsync(f);
+            Say($"{L[app ? "installed" : "copied"]}: {Path.GetFileName(f)}");
         }
     });
+
+    void Hold(string text) { Say(text); _noticeTimer?.Cancel(); }
 
     [RelayCommand] Task Screenshot() => Try(async () => Say($"{L["saved"]}: {await _host.ScreenshotAsync()}"));
 
@@ -256,10 +370,250 @@ public partial class MainViewModel : ObservableObject
         await Send(ConsoleCommands.Gps(lat, lon));
     });
 
+    // ---- live input ----
+    readonly Channel<InputEvent> _input = Channel.CreateUnbounded<InputEvent>();
+    public ScreenClient? Client { get; set; }
+
+    /// <summary>An input made by the person in this window: sent, recorded and mirrored.</summary>
+    public void Input(InputEvent e)
+    {
+        if (!IsRunning) return;
+        _recorder?.Add(e);
+        Enqueue(e);
+        _fleet.Mirror(this, e);
+    }
+
+    public void Enqueue(InputEvent e) => _input.Writer.TryWrite(e);
+
+    /// <summary>Sends one event at a time, because touches that overtake each other would turn a swipe into taps.</summary>
+    async Task SendInputAsync()
+    {
+        await foreach (var e in _input.Reader.ReadAllAsync())
+        {
+            if (Client is not { } c) continue;
+            // A lost tap is harmless; the stream loop and the watchdog deal with a dead connection.
+            try { await e.SendAsync(c, Config.Width, Config.Height); }
+            catch (Exception x) when (x is Grpc.Core.RpcException or OperationCanceledException or ObjectDisposedException) { }
+        }
+    }
+
+    // ---- devices ----
+    public ObservableCollection<DeviceRow> Devices { get; } = [];
+    public bool Sync { get => _fleet.Sync; set => _fleet.Sync = value; }
+
+    void RefreshDevices()
+    {
+        Devices.Clear();
+        foreach (var d in _fleet.Devices.List())
+        {
+            var p = _fleet.Home.For(d);
+            string kind;
+            try { kind = AndroidImage.TitleOf(HalkaConfig.Load(p).Image!); } catch (HalkaException) { kind = "-"; }
+            Devices.Add(new(d, kind, new EmulatorHost(p).Current() is not null, d == HalkaPaths.DefaultDevice));
+        }
+    }
+
+    [RelayCommand] void OpenDevice(DeviceRow d) => _fleet.Open(d.Name, start: true);
+
+    [RelayCommand]
+    Task CloneDevice(DeviceRow d) => Try(async () =>
+    {
+        Hold($"{L["cloning"]}: {d.Name}");
+        var name = await Task.Run(() => _fleet.Devices.Clone(d.Name));
+        Say($"{L["clone"]}: {name}");
+        _fleet.NotifyChanged();
+    });
+
+    [RelayCommand]
+    Task DeleteDevice(DeviceRow d) => Try(async () =>
+    {
+        // The first click asks, the second one deletes.
+        if (!d.Confirming) { d.Confirming = true; return; }
+        _fleet.Find(d.Name)?.CloseRequested?.Invoke();
+        await Task.Run(() => _fleet.Devices.Delete(d.Name));
+        _fleet.NotifyChanged();
+    });
+
+    public Action? CloseRequested { get; set; }
+
+    bool CanCreate => ChosenImage is not null;
+
+    /// <summary>Adds a device and opens it; its window offers the download when that Android version is not here yet.</summary>
+    [RelayCommand(CanExecute = nameof(CanCreate))]
+    Task NewDevice() => Try(() =>
+    {
+        var name = _fleet.Devices.Create(image: ChosenImage!.Id);
+        _fleet.NotifyChanged();
+        _fleet.Open(name, start: true);
+        return Task.CompletedTask;
+    });
+
+    [RelayCommand]
+    async Task StartAll()
+    {
+        foreach (var d in Devices.Where(d => d.Stopped).Select(d => d.Name).ToList())
+        {
+            // The memory check speaks up in the window that could not start; opening more would only repeat it.
+            var free = PcMemory.Free();
+            if (free is not null && free < (HalkaConfig.MinRamMb + 512L) << 20) { Say($"{d}: not enough free memory to start more devices.", true); return; }
+            _fleet.Open(d, start: true);
+            await Task.Delay(4000);
+        }
+    }
+
+    [RelayCommand]
+    Task StopAll() => Try(async () =>
+    {
+        await Task.WhenAll(Devices.Where(d => d.Running).Select(d =>
+            _fleet.Find(d.Name) is { IsLive: true } vm ? vm.ShutDownAsync() : new EmulatorHost(_fleet.Home.For(d.Name)).StopAsync()));
+        _fleet.NotifyChanged();
+    });
+
+    // ---- tools ----
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(RecordLabel))] private bool _isRecordingScreen;
+    public string RecordLabel => L[IsRecordingScreen ? "stopRecord" : "record"];
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    Task RecordScreen() => Try(async () =>
+    {
+        // An interrupt lets Android finish the video file properly.
+        if (IsRecordingScreen) { await _host.ShellAsync("pkill -INT screenrecord || true"); return; }
+        IsRecordingScreen = true;
+        try
+        {
+            Hold(L["recording"]);
+            Say($"{L["saved"]}: {await _host.RecordAsync(180)}");
+        }
+        finally { IsRecordingScreen = false; }
+    });
+
+    [RelayCommand] Task Rotate() => Try(() => _host.ShellAsync(DeviceCommands.Rotate(Rotation % 2 == 0 ? "landscape" : "portrait")));
+    [RelayCommand] Task PressKey(string key) => Try(() => _host.ShellAsync(DeviceCommands.Key(key)));
+
+    [RelayCommand]
+    Task Fingerprint() => Try(async () =>
+    {
+        await _host.ConsoleAsync(default, ConsoleCommands.Finger(1, true));
+        await Task.Delay(300);
+        await _host.ConsoleAsync(default, ConsoleCommands.Finger(1, false));
+    });
+
+    // macros
+    MacroRecorder? _recorder;
+    CancellationTokenSource? _macroRun;
+    public ObservableCollection<string> MacroNames { get; } = [];
+    public bool HasMacros => MacroNames.Count > 0;
+    [ObservableProperty] private string? _macro;
+    [ObservableProperty] private decimal? _macroTimes = 1;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(MacroRecordLabel))] private bool _isRecordingMacro;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(MacroPlayLabel))] private bool _isPlayingMacro;
+    public string MacroRecordLabel => L[IsRecordingMacro ? "macroSave" : "macroRecord"];
+    public string MacroPlayLabel => L[IsPlayingMacro ? "macroStop" : "macroPlay"];
+
+    void RefreshMacros()
+    {
+        var keep = Macro;
+        MacroNames.Clear();
+        foreach (var m in _fleet.Macros.List()) MacroNames.Add(m);
+        Macro = keep is not null && MacroNames.Contains(keep) ? keep : MacroNames.FirstOrDefault();
+        OnPropertyChanged(nameof(HasMacros));
+    }
+
+    [RelayCommand]
+    Task RecordMacro() => Try(() =>
+    {
+        if (!IsRecordingMacro) { _recorder = new(); IsRecordingMacro = true; return Task.CompletedTask; }
+        var events = _recorder!.Finish();
+        _recorder = null;
+        IsRecordingMacro = false;
+        if (events.Count == 0) return Task.CompletedTask;
+        var name = "macro " + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss", CultureInfo.InvariantCulture);
+        _fleet.Macros.Save(name, events);
+        _fleet.NotifyChanged();
+        Macro = name;
+        return Task.CompletedTask;
+    });
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    Task PlayMacro() => Try(async () =>
+    {
+        if (IsPlayingMacro) { _macroRun?.Cancel(); return; }
+        if (Macro is null) return;
+        var events = _fleet.Macros.Load(Macro);
+        _macroRun = new();
+        IsPlayingMacro = true;
+        try
+        {
+            await Macros.PlayAsync(events, (int)(MacroTimes ?? 1), e => { Enqueue(e); _fleet.Mirror(this, e); return Task.CompletedTask; }, _macroRun.Token);
+        }
+        finally
+        {
+            IsPlayingMacro = false;
+            // Stopping half-way must not leave a finger on the screen.
+            if (events.LastOrDefault(e => e.Key is null && e.Text is null) is { } t) { var up = t with { Down = false }; Enqueue(up); _fleet.Mirror(this, up); }
+        }
+    });
+
+    [RelayCommand] Task DeleteMacro() => Try(() => { if (Macro is not null) { _fleet.Macros.Delete(Macro); _fleet.NotifyChanged(); } return Task.CompletedTask; });
+
+    // keyboard keys
+    KeyMap Keys => new(_host.Paths);
+    Dictionary<string, double[]> _keys = [];
+    public ObservableCollection<KeyRow> KeyRows { get; } = [];
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(AddKeyLabel))] private int _keyStep;
+    double _newX, _newY;
+    public string AddKeyLabel => L[KeyStep switch { 1 => "pickSpot", 2 => "pressKey", _ => "addKey" }];
+
+    void RefreshKeys()
+    {
+        try { _keys = Keys.Load(); } catch (HalkaException e) { Say(e.Message, true); }
+        KeyRows.Clear();
+        foreach (var (k, v) in _keys.OrderBy(k => k.Key)) KeyRows.Add(new(k, string.Create(CultureInfo.InvariantCulture, $"{v[0] * 100:0}% , {v[1] * 100:0}%")));
+    }
+
+    [RelayCommand] void AddKey() => KeyStep = KeyStep == 0 ? 1 : 0;
+    [RelayCommand] Task RemoveKey(KeyRow row) => Try(() => { Keys.Remove(row.Key); RefreshKeys(); return Task.CompletedTask; });
+
+    /// <summary>True when the click was used to choose a spot and must not reach Android.</summary>
+    public bool PickSpot(double x, double y)
+    {
+        if (KeyStep != 1) return false;
+        (_newX, _newY) = (Math.Clamp(x, 0, 1), Math.Clamp(y, 0, 1));
+        KeyStep = 2;
+        return true;
+    }
+
+    readonly Dictionary<string, int> _held = [];
+
+    /// <summary>True when the key belongs to the key map.</summary>
+    public bool MappedKey(string key, bool down)
+    {
+        if (KeyStep == 2 && down)
+        {
+            _ = Try(() => { Keys.Set(key, _newX, _newY); return Task.CompletedTask; });
+            KeyStep = 0;
+            RefreshKeys();
+            return true;
+        }
+        if (!_keys.TryGetValue(key, out var spot)) return false;
+        if (down)
+        {
+            // Holding a key repeats it; the finger is already down.
+            if (_held.ContainsKey(key)) return true;
+            // Finger 0 is the mouse.
+            var finger = Enumerable.Range(1, 9).FirstOrDefault(f => !_held.ContainsValue(f));
+            if (finger == 0) return true;
+            _held[key] = finger;
+            Input(new() { X = spot[0], Y = spot[1], Down = true, Finger = finger });
+        }
+        else if (_held.Remove(key, out var finger)) Input(new() { X = spot[0], Y = spot[1], Down = false, Finger = finger });
+        return true;
+    }
+
     // ---- settings ----
     public List<Choice> Networks { get; } = [];
     public List<Choice> Gpus { get; } = [];
-    public Choice[] Rams { get; } = [.. new[] { 1024, 1536, 2048, 3072, 4096, 6144, 8192 }.Select(m => new Choice(m.ToString(), string.Create(CultureInfo.InvariantCulture, $"{m / 1024.0:0.#} GB")))];
+    public Choice[] Rams { get; } = [.. new[] { 2560, 3072, 4096, 6144, 8192 }.Select(m => new Choice(m.ToString(), string.Create(CultureInfo.InvariantCulture, $"{m / 1024.0:0.#} GB")))];
     public Choice[] CoreChoices { get; } = [.. new[] { 1, 2, 4, 6, 8 }.Select(c => new Choice(c.ToString(), c.ToString()))];
     [ObservableProperty] private Choice? _ram;
     [ObservableProperty] private Choice? _cores;

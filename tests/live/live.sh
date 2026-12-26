@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# Tries Halka against real Android. Needs KVM. By running this you accept Google's Android SDK license.
+# Usage: live.sh <folder with halka> <output folder> [android version] [type]
+set -u
+bin=$1; out=$2; version=${3:-17}; type=${4:-play}
+mkdir -p "$out"
+bad=0
+halka() { "$bin/halka" "$@"; }
+# check <name> <pattern the output must contain> <command...>
+check() {
+  local name=$1 want=$2; shift 2
+  local t=$SECONDS text code
+  text=$(timeout 420 "$@" 2>&1); code=$?
+  if [ $code -eq 0 ] && grep -qE -- "$want" <<<"$text"; then echo "PASS $name ($((SECONDS - t)) s) $(tail -n1 <<<"$text" | cut -c1-120)"
+  else bad=$((bad + 1)); echo "FAIL $name (code $code, $((SECONDS - t)) s)"; tail -n 12 <<<"$text" | cut -c1-300 | sed 's/^/     /'; fi
+}
+dev() { halka -d "$1" shell "$2"; }
+
+yes yes | halka setup --android "$version" --type "$type" | tr '\r' '\n' | tail -n 1
+halka config gpu swiftshader_indirect; halka config cores 3
+check doctor "Hardware acceleration" halka doctor
+check "first start" ready halka start
+check status Running halka status
+sleep 15
+check screenshot "\.png" halka screenshot "$out/home.png"
+check "live screen" "Passed!" env HALKA_LIVE="$out" dotnet test tests/Halka.Tests --filter LiveTests
+check "send sms" "" halka sms 01700000000 "Hello from Halka"
+sleep 8
+check "sms arrived" "Hello from Halka" halka shell "content query --uri content://sms/inbox --projection address:body"
+check call "" halka call 01711111111
+sleep 3
+check "phone rings" "mCallState=1" halka shell "dumpsys telephony.registry | grep mCallState"
+check hangup "" halka hangup 01711111111
+for n in 5g 4g 3g full; do check "network $n" "" halka network $n; done
+check signal "" halka signal 2
+check "gps" "" halka gps 23.8103 90.4125
+check "battery" "" halka battery 23 unplugged
+sleep 2
+check "battery is 23" "level: 23" halka shell "dumpsys battery"
+check "internet" "VALIDATED" halka shell "dumpsys connectivity | grep -m1 -o VALIDATED"
+check "wifi off" "" halka wifi off
+sleep 3
+check "wifi is off" "disabled" halka shell "cmd wifi status"
+check "wifi on" "" halka wifi on
+check "airplane on" "" halka airplane on
+check "airplane off" "" halka airplane off
+check "bluetooth off" "" halka bluetooth off
+check "data off" "" halka data off
+check "data on" "" halka data on
+check dark "" halka dark on
+check "dark is on" "yes" halka shell "cmd uimode night"
+check brightness "" halka brightness 60
+check font "" halka font 1.1
+check volume "" halka volume 40
+check timezone "" halka timezone Asia/Dhaka
+check "timezone is set" "Asia/Dhaka" halka shell "getprop persist.sys.timezone"
+check proxy "" halka proxy off
+check rotate "" halka rotate landscape
+sleep 3
+check "screen turned" "mCurrentOrientation=[13]" halka shell "dumpsys display | grep -m1 -o 'mCurrentOrientation=[0-3]'"
+halka rotate portrait
+check fingerprint "" halka fingerprint
+check key "" halka key home
+check tap "" halka tap 360 700
+check swipe "" halka swipe 360 1200 360 500 200
+halka key home
+if [ -f "$out/app.apk" ]; then
+  check install "" halka install "$out/app.apk"
+  check "app is listed" "org.fdroid.fdroid" halka apps
+  check open "" halka open org.fdroid.fdroid
+  sleep 5
+  halka screenshot "$out/app.png"
+  mkdir -p "$out/x" && cp "$out/app.apk" "$out/x/base.apk" && (cd "$out/x" && zip -q0 ../app.xapk base.apk)
+  check "install xapk" "" halka install "$out/app.xapk"
+  check close "" halka close org.fdroid.fdroid
+fi
+echo hello > "$out/note.txt"
+check push "" halka push "$out/note.txt"
+check "file arrived" hello halka shell "cat /sdcard/Download/note.txt"
+check pull "" halka pull /sdcard/Download/note.txt "$out/x"
+check record "\.mp4" halka record 4
+check "url" "" halka url https://example.com
+check "snapshot save" "" halka snapshot save test1
+check "snapshot list" "test1" halka snapshot list
+check "snapshot load" "" halka snapshot load test1
+check "snapshot delete" "" halka snapshot delete test1
+cat > "$out/r.gpx" <<<'<gpx><trk><trkseg><trkpt lat="23.81" lon="90.41"/><trkpt lat="23.8103" lon="90.41"/></trkseg></trk></gpx>'
+check "gps route" "Moving" halka route "$out/r.gpx" 40
+mkdir -p "$HALKA_HOME/macros"; echo '[{"wait":0,"x":0.5,"y":0.8,"down":true},{"wait":60,"x":0.5,"y":0.8,"down":false},{"wait":50,"key":"GoHome"}]' > "$HALKA_HOME/macros/t.json"
+check "macro" Done halka macro play t 3
+check stop Stopped halka stop
+check "second start (quick)" ready halka start
+check "file survived" hello halka shell "cat /sdcard/Download/note.txt"
+check "stop again" Stopped halka stop
+check clone "halka-2" halka clone halka
+check "start both" "halka-2: ready" halka start --all
+check devices "halka-2 .*running" halka devices
+check "clone has the file" hello halka -d halka-2 shell "cat /sdcard/Download/note.txt"
+halka -d halka-2 shell "echo changed > /sdcard/Download/note.txt"
+check "original is untouched" hello halka shell "cat /sdcard/Download/note.txt"
+check "all at once" "\[halka-2\]" halka -d all key home
+halka -d halka-2 screenshot "$out/clone.png"
+free -m | head -2
+halka devices
+check "stop all" "All devices are stopped" halka stop --all
+check "delete clone" Deleted halka delete halka-2
+echo "Failed checks: $bad"
+exit $((bad > 0))

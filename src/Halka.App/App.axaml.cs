@@ -13,9 +13,10 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var vm = new MainViewModel(new HalkaPaths());
-            desktop.MainWindow = new MainWindow { DataContext = vm };
-            _ = vm.InitAsync();
+            var fleet = new Fleet(new HalkaPaths());
+            // Every phone has its own window; the program ends with the last one.
+            desktop.ShutdownMode = Avalonia.Controls.ShutdownMode.OnLastWindowClose;
+            desktop.MainWindow = fleet.Open(HalkaPaths.DefaultDevice);
             _ = AppUpdater.RunAsync();
         }
         base.OnFrameworkInitializationCompleted();

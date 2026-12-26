@@ -1,0 +1,47 @@
+name: real android
+# Starts Google's real Android, so it only runs when the code that talks to it changes.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['src/**', 'tests/live/**', '.github/workflows/android.yml']
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { android: '17', type: play }
+          - { android: '14', type: light }
+    env:
+      AVALONIA_TELEMETRY_OPTOUT: 1
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      HALKA_HOME: /mnt/halka
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Prepare the machine
+        run: |
+          sudo chmod 666 /dev/kvm
+          sudo mkdir -p /mnt/halka && sudo chown "$USER" /mnt/halka
+          sudo apt-get install -y -q xvfb libpulse0 libxkbfile1 imagemagick > /dev/null
+          df -h / /mnt; free -g; nproc
+          dotnet publish src/Halka.Cli -c Release -o out/cli
+          mkdir -p out/live && curl -sSfL -o out/live/app.apk https://f-droid.org/F-Droid.apk
+      - name: Try everything
+        run: xvfb-run -a tests/live/live.sh out/cli out/live ${{ matrix.android }} ${{ matrix.type }}
+      - name: Pictures and logs
+        if: always()
+        run: |
+          tail -n 40 /mnt/halka/logs/halka.log | cut -c1-300
+          for f in home app clone; do [ -f out/live/$f.png ] && convert out/live/$f.png -resize 300x -quality 55 out/$f.jpg && echo "JPG $f" && base64 -w 200 out/$f.jpg && echo END; done; true
+  windows-acceleration:
+    runs-on: windows-latest
+    steps:
+      - shell: pwsh
+        run: (Get-CimInstance Win32_ComputerSystem).HypervisorPresent; Get-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform | Select-Object FeatureName, State

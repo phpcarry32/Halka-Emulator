@@ -1,7 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:local="using:Halka.App"
+        xmlns:core="using:Halka.Core" xmlns:local="using:Halka.App"
         x:Class="Halka.App.MainWindow" x:DataType="local:MainViewModel"
-        Title="Halka Emulator" Icon="avares://HalkaEmulator/Assets/halka.ico" Width="446" Height="700" MinWidth="350" MinHeight="560"
+        Title="{Binding Title}" Topmost="{Binding #Pin.IsChecked}" Icon="avares://HalkaEmulator/Assets/halka.ico" Width="446" Height="700" MinWidth="350" MinHeight="480"
         WindowDecorations="None" Background="Transparent" TransparencyLevelHint="Transparent"
         WindowStartupLocation="CenterScreen">
   <Border Name="Root" CornerRadius="16" ClipToBounds="True" Background="{StaticResource Deep}">
@@ -9,7 +9,11 @@
 
       <!-- screen -->
       <Panel Name="Stage" ClipToBounds="True" Background="{StaticResource Deep}">
-          <Image Name="Screen" Stretch="Uniform" IsVisible="{Binding IsLive}" Focusable="True" />
+          <Viewbox Stretch="Uniform" IsVisible="{Binding IsLive}">
+            <LayoutTransformControl Name="Turner">
+              <Image Name="Screen" Focusable="True" Width="{Binding Config.Width}" Height="{Binding Config.Height}" Stretch="Fill" />
+            </LayoutTransformControl>
+          </Viewbox>
 
           <!-- off / starting -->
           <Panel IsVisible="{Binding ShowPlaceholder}">
@@ -17,6 +21,7 @@
                   Margin="0,-34,-46,0" Stroke="{StaticResource Sun}" StrokeThickness="1.5" StrokeLineCap="Round" IsHitTestVisible="False" />
             <StackPanel VerticalAlignment="Bottom" Margin="28,0,28,28">
               <TextBlock Text="halka" FontSize="80" FontWeight="SemiBold" Foreground="White" Margin="-4,0,0,-26" IsHitTestVisible="False" />
+              <TextBlock Text="{Binding DeviceName}" FontWeight="Medium" Foreground="White" IsHitTestVisible="False" />
               <TextBlock Text="{Binding Facts}" Foreground="{StaticResource Mist}" TextWrapping="Wrap" IsHitTestVisible="False" />
               <Panel Height="46" Margin="0,22,0,12">
                 <Button Classes="main" Command="{Binding TogglePowerCommand}" IsVisible="{Binding IsOff}" Content="{Binding L[start]}" />
@@ -34,14 +39,28 @@
             <StackPanel Spacing="4">
               <TextBlock Text="{Binding L[setupTitle]}" FontSize="24" FontWeight="SemiBold" Foreground="White" />
               <TextBlock Text="{Binding L[setupBody]}" Foreground="{StaticResource Mist}" TextWrapping="Wrap" />
-              <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" Margin="0,14,0,0">
-                <TextBlock Text="{Binding L[SystemImage]}" Foreground="White" />
-                <TextBlock Grid.Column="1" Text="721 MB" TextAlignment="Right" Foreground="{StaticResource Mist}" />
-                <TextBlock Grid.Row="1" Text="{Binding L[Emulator]}" Foreground="White" />
-                <TextBlock Grid.Row="1" Grid.Column="1" Text="457 MB" TextAlignment="Right" Foreground="{StaticResource Mist}" />
-                <TextBlock Grid.Row="2" Text="{Binding L[PlatformTools]}" Foreground="White" />
-                <TextBlock Grid.Row="2" Grid.Column="1" Text="8 MB" TextAlignment="Right" Foreground="{StaticResource Mist}" />
-              </Grid>
+              <StackPanel Margin="0,14,0,0" IsVisible="{Binding HasImages}" IsEnabled="{Binding NotDownloading}">
+                <ComboBox ItemsSource="{Binding ShownImages}" SelectedItem="{Binding ChosenImage}" HorizontalAlignment="Stretch" MaxDropDownHeight="320" AutomationProperties.Name="{Binding L[version]}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="core:AndroidImage">
+                      <StackPanel>
+                        <TextBlock Text="{Binding Title}" />
+                        <TextBlock FontSize="12" Opacity="0.65"><Run Text="{Binding Detail}" /><Run Text=", " /><Run Text="{Binding Size}" /></TextBlock>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </StackPanel>
+              <ItemsControl ItemsSource="{Binding SetupItems}" Margin="0,14,0,0">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="local:SetupItem">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Text="{Binding Name}" Foreground="White" />
+                      <TextBlock Grid.Column="1" Text="{Binding Size}" Foreground="{StaticResource Mist}" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
             </StackPanel>
             <Border Grid.Row="1" Margin="0,16" CornerRadius="8" Background="#F4F6F2" IsVisible="{Binding HasLicense}">
               <ScrollViewer Padding="12">
@@ -56,7 +75,7 @@
                 </CheckBox>
                 <Button Classes="main" Content="{Binding L[download]}" Command="{Binding DownloadCommand}" IsVisible="{Binding NotDownloading}" />
                 <StackPanel Spacing="10" IsVisible="{Binding IsDownloading}">
-                  <TextBlock Text="{Binding SetupLine}" Foreground="White" />
+                  <TextBlock Text="{Binding SetupLine}" TextWrapping="Wrap" Foreground="White" />
                   <ProgressBar Value="{Binding SetupPercent}" Height="6" MinHeight="6" Foreground="{StaticResource Sun}" Background="#24463A" />
                   <Button Classes="act" HorizontalAlignment="Right" Content="{Binding L[cancel]}" Command="{Binding PauseDownloadCommand}" />
                 </StackPanel>
@@ -101,8 +120,14 @@
           <Button Classes="tool" Click="OnPickApk" IsEnabled="{Binding IsRunning}" ToolTip.Tip="{Binding L[install]}" AutomationProperties.Name="{Binding L[install]}">
             <Path Classes="icon" Data="{StaticResource Icon.package-plus}" />
           </Button>
+          <Button Classes="tool" Classes.on="{Binding DevicesOpen}" Command="{Binding TogglePanelCommand}" CommandParameter="devices" ToolTip.Tip="{Binding L[devices]}" AutomationProperties.Name="{Binding L[devices]}">
+            <Path Classes="icon" Data="{StaticResource Icon.layers}" />
+          </Button>
           <Button Classes="tool" Classes.on="{Binding SimOpen}" Command="{Binding TogglePanelCommand}" CommandParameter="sim" ToolTip.Tip="{Binding L[sim]}" AutomationProperties.Name="{Binding L[sim]}">
             <Path Classes="icon" Data="{StaticResource Icon.signal}" />
+          </Button>
+          <Button Classes="tool" Classes.on="{Binding ToolsOpen}" Command="{Binding TogglePanelCommand}" CommandParameter="tools" ToolTip.Tip="{Binding L[tools]}" AutomationProperties.Name="{Binding L[tools]}">
+            <Path Classes="icon" Data="{StaticResource Icon.wrench}" />
           </Button>
           <Button Classes="tool" Classes.on="{Binding SettingsOpen}" Command="{Binding TogglePanelCommand}" CommandParameter="settings" ToolTip.Tip="{Binding L[settings]}" AutomationProperties.Name="{Binding L[settings]}">
             <Path Classes="icon" Data="{StaticResource Icon.settings-2}" />
@@ -161,6 +186,101 @@
                     <TextBox Text="{Binding Location}" AutomationProperties.Name="{Binding L[location]}" />
                     <Button Grid.Column="1" Classes="act quiet" Content="{Binding L[apply]}" Command="{Binding ApplyLocationCommand}" />
                   </Grid>
+                </StackPanel>
+              </StackPanel>
+
+              <StackPanel Spacing="12" IsVisible="{Binding DevicesOpen}">
+                <TextBlock Classes="note" Text="{Binding L[devicesNote]}" />
+                <ItemsControl ItemsSource="{Binding Devices}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="local:DeviceRow">
+                      <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="2" Margin="0,0,0,8">
+                        <StackPanel VerticalAlignment="Center">
+                          <StackPanel Orientation="Horizontal" Spacing="7">
+                            <TextBlock Text="{Binding Name}" FontWeight="Medium" MaxWidth="120" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                            <Ellipse Width="7" Height="7" Fill="{StaticResource Leaf}" IsVisible="{Binding Running}" VerticalAlignment="Center" />
+                          </StackPanel>
+                          <TextBlock Classes="note" Text="{Binding Kind}" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Classes="paper" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).OpenDeviceCommand}" CommandParameter="{Binding}" ToolTip.Tip="Open" AutomationProperties.Name="Open">
+                          <Path Classes="icon" Width="14" Height="14" Data="{StaticResource Icon.play}" />
+                        </Button>
+                        <Button Grid.Column="2" Classes="paper" IsEnabled="{Binding Stopped}" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).CloneDeviceCommand}" CommandParameter="{Binding}" ToolTip.Tip="Clone" AutomationProperties.Name="Clone">
+                          <Path Classes="icon" Width="16" Height="16" Data="{StaticResource Icon.copy}" />
+                        </Button>
+                        <Panel Grid.Column="3">
+                          <Button Classes="paper" IsEnabled="{Binding CanDelete}" IsVisible="{Binding !Confirming}" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).DeleteDeviceCommand}" CommandParameter="{Binding}" ToolTip.Tip="Delete" AutomationProperties.Name="Delete">
+                            <Path Classes="icon" Width="15" Height="15" Data="{StaticResource Icon.trash-2}" />
+                          </Button>
+                          <Button Classes="act danger" IsVisible="{Binding Confirming}" Content="Delete" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).DeleteDeviceCommand}" CommandParameter="{Binding}" />
+                        </Panel>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Button Classes="act" Content="{Binding L[startAll]}" Command="{Binding StartAllCommand}" />
+                  <Button Classes="act quiet" Content="{Binding L[stopAll]}" Command="{Binding StopAllCommand}" />
+                </StackPanel>
+                <CheckBox IsChecked="{Binding Sync}"><TextBlock Text="{Binding L[sync]}" TextWrapping="Wrap" /></CheckBox>
+                <TextBlock Classes="h" Margin="0,10,0,0" Text="{Binding L[newDevice]}" />
+                <TextBlock Classes="note" Text="{Binding L[playNote]}" />
+                <ComboBox ItemsSource="{Binding ShownImages}" SelectedItem="{Binding ChosenImage}" HorizontalAlignment="Stretch" MaxDropDownHeight="320" AutomationProperties.Name="{Binding L[version]}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="core:AndroidImage">
+                      <StackPanel>
+                        <TextBlock Text="{Binding Title}" />
+                        <TextBlock FontSize="12" Opacity="0.65"><Run Text="{Binding Detail}" /><Run Text=", " /><Run Text="{Binding Size}" /></TextBlock>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+                <CheckBox IsChecked="{Binding ShowAllImages}" Content="{Binding L[showAll]}" />
+                <Button Classes="act" HorizontalAlignment="Stretch" Content="{Binding L[newDevice]}" Command="{Binding NewDeviceCommand}" />
+              </StackPanel>
+
+              <StackPanel Spacing="10" IsVisible="{Binding ToolsOpen}">
+                <CheckBox Name="Pin" Content="{Binding L[pin]}" />
+                <Button Classes="act quiet" HorizontalAlignment="Stretch" Content="{Binding L[fullscreen]}" Click="OnFullScreen" />
+                <StackPanel Spacing="10" IsEnabled="{Binding IsRunning}">
+                  <Button Classes="act quiet" HorizontalAlignment="Stretch" Content="{Binding RecordLabel}" Command="{Binding RecordScreenCommand}" />
+                  <Button Classes="act quiet" HorizontalAlignment="Stretch" Content="{Binding L[rotate]}" Command="{Binding RotateCommand}" />
+                  <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                    <Button Classes="act quiet" HorizontalAlignment="Stretch" Content="{Binding L[volumeDown]}" Command="{Binding PressKeyCommand}" CommandParameter="volume-down" />
+                    <Button Grid.Column="1" Classes="act quiet" HorizontalAlignment="Stretch" Content="{Binding L[volumeUp]}" Command="{Binding PressKeyCommand}" CommandParameter="volume-up" />
+                  </Grid>
+                  <Button Classes="act quiet" HorizontalAlignment="Stretch" Content="{Binding L[fingerprint]}" Command="{Binding FingerprintCommand}" />
+
+                  <TextBlock Classes="h" Margin="0,10,0,0" Text="{Binding L[macros]}" />
+                  <TextBlock Classes="note" Text="{Binding L[macroNote]}" />
+                  <Button Classes="act" HorizontalAlignment="Stretch" Content="{Binding MacroRecordLabel}" Command="{Binding RecordMacroCommand}" />
+                  <StackPanel Spacing="8" IsVisible="{Binding HasMacros}">
+                    <ComboBox ItemsSource="{Binding MacroNames}" SelectedItem="{Binding Macro}" AutomationProperties.Name="{Binding L[macros]}" />
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                      <NumericUpDown Value="{Binding MacroTimes}" Minimum="1" Maximum="100000" FormatString="0" CornerRadius="8" ToolTip.Tip="{Binding L[times]}" AutomationProperties.Name="{Binding L[times]}" />
+                      <Button Grid.Column="1" Classes="act quiet" Content="{Binding MacroPlayLabel}" Command="{Binding PlayMacroCommand}" />
+                      <Button Grid.Column="2" Classes="paper" Command="{Binding DeleteMacroCommand}" ToolTip.Tip="{Binding L[delete]}" AutomationProperties.Name="{Binding L[delete]}">
+                        <Path Classes="icon" Width="15" Height="15" Data="{StaticResource Icon.trash-2}" />
+                      </Button>
+                    </Grid>
+                  </StackPanel>
+
+                  <TextBlock Classes="h" Margin="0,10,0,0" Text="{Binding L[keys]}" />
+                  <TextBlock Classes="note" Text="{Binding L[keysNote]}" />
+                  <Button Classes="act quiet" HorizontalAlignment="Stretch" Content="{Binding AddKeyLabel}" Command="{Binding AddKeyCommand}" />
+                  <ItemsControl ItemsSource="{Binding KeyRows}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="local:KeyRow">
+                        <Grid ColumnDefinitions="60,*,Auto">
+                          <TextBlock Text="{Binding Key}" FontWeight="Medium" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="1" Classes="note" Text="{Binding Spot}" VerticalAlignment="Center" />
+                          <Button Grid.Column="2" Classes="paper" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).RemoveKeyCommand}" CommandParameter="{Binding}" ToolTip.Tip="Remove" AutomationProperties.Name="Remove">
+                            <Path Classes="icon" Width="10" Height="10" Data="{StaticResource Icon.x}" />
+                          </Button>
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
                 </StackPanel>
               </StackPanel>
 

@@ -17,14 +17,18 @@ public class UiTests
 {
     static readonly HeadlessUnitTestSession Session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
 
-    static Task Render(string name, Action<MainViewModel, MainWindow> arrange, Action<MainViewModel, MainWindow>? check = null) =>
+    static Task Render(string name, Action<MainViewModel, MainWindow> arrange, Action<MainViewModel, MainWindow>? check = null,
+        Action<DeviceManager>? prepare = null) =>
         Session.Dispatch(() =>
         {
             var home = Directory.CreateTempSubdirectory("halka ui ").FullName;
             try
             {
-                var vm = new MainViewModel(new HalkaPaths(home)) { PcMemoryBytes = 32L << 30 };
-                vm.Ram = vm.Rams.First(r => r.Value == "2048");
+                var paths = new HalkaPaths(home);
+                prepare?.Invoke(new DeviceManager(paths));
+                var fleet = new Fleet(paths);
+                var vm = new MainViewModel(fleet, paths) { PcMemoryBytes = 32L << 30 };
+                vm.Ram = vm.Rams.First(r => r.Value == "2560");
                 vm.Cores = vm.CoreChoices.First(c => c.Value == "4");
                 var w = new MainWindow { DataContext = vm };
                 w.SetRenderScaling(2);
@@ -37,6 +41,7 @@ public class UiTests
                 check?.Invoke(vm, w);
                 w.DataContext = null;
                 w.Close();
+                vm.Dispose();
             }
             finally { Directory.Delete(home, true); }
         }, CancellationToken.None);
@@ -45,7 +50,7 @@ public class UiTests
 
     [Fact]
     public Task Setup_shows_license_and_blocks_download_until_accepted() => Render("license",
-        (vm, _) => vm.LicenseText = string.Join("\n\n", Enumerable.Repeat("(License text from Google appears here.)", 14)),
+        (vm, _) => { vm.SetImages([Play, Older]); vm.LicenseText = string.Join("\n\n", Enumerable.Repeat("(License text from Google appears here.)", 14)); },
         (vm, _) =>
         {
             Assert.False(vm.DownloadCommand.CanExecute(null));
@@ -59,8 +64,8 @@ public class UiTests
         vm.LicenseText = "(License text from Google appears here.)";
         vm.Accepted = true;
         vm.IsDownloading = true;
-        vm.ShowProgress(new(SetupStage.Downloading, SdkPart.SystemImage, 432_000_000, 720_747_116));
-    }, (vm, _) => Assert.Contains("432 / 721 MB", vm.SetupLine));
+        vm.ShowProgress(new(SetupStage.Downloading, Play.Package, 432_000_000, 2_466_342_817));
+    }, (vm, _) => Assert.Contains("432 / 2466 MB", vm.SetupLine));
 
     [Fact] public Task Booting() => Render("booting", (vm, _) => vm.Phase = Phase.Booting);
 
@@ -89,4 +94,36 @@ public class UiTests
         for (var i = 0; i < px.Length; i += 4) { px[i] = 0x1B; px[i + 1] = 0x4B; px[i + 2] = 0x3C; px[i + 3] = 255; }
         w.Show(new Frame(72, 128, px));
     });
+
+    static readonly AndroidImage Play = new(AndroidImage.Recommended, new(SdkPart.SystemImage, "8", "https://dl.google.com/x.zip", 2_466_342_817, "aa", AndroidImage.Recommended), "0");
+    static readonly AndroidImage Older = new("android-34;default;x86_64", new(SdkPart.SystemImage, "4", "https://dl.google.com/y.zip", 720_747_116, "bb", "android-34;default;x86_64"), "0");
+
+    [Fact]
+    public Task Devices_panel_lists_clones() => Render("devices", (vm, _) => { vm.Phase = Phase.Off; vm.SetImages([Play, Older]); vm.TogglePanelCommand.Execute("devices"); },
+        (vm, _) => Assert.Equal(["halka", "halka-2", "halka-3", "office"], vm.Devices.Select(d => d.Name)),
+        d => { d.Clone("halka"); d.Clone("halka"); d.Create("office", "android-34;default;x86_64"); });
+
+    [Fact]
+    public Task Tools_panel_maps_a_key() => Render("tools", (vm, _) =>
+    {
+        vm.Phase = Phase.Running;
+        vm.TogglePanelCommand.Execute("tools");
+        Assert.False(vm.MappedKey("W", true));
+        vm.AddKeyCommand.Execute(null);
+        Assert.True(vm.PickSpot(0.25, 0.75));
+        Assert.True(vm.MappedKey("W", true));
+    }, (vm, _) =>
+    {
+        Assert.Equal("W", vm.KeyRows.Single().Key);
+        Assert.True(vm.MappedKey("w", true));
+        Assert.True(vm.MappedKey("w", false));
+    });
+
+    [Fact]
+    public Task Landscape_reshapes_the_window() => Render("landscape", (vm, w) =>
+    {
+        vm.Phase = Phase.Running;
+        w.Show(new Frame(72, 128, Enumerable.Repeat((byte)120, 72 * 128 * 4).ToArray()));
+        vm.Rotation = 1;
+    }, (_, w) => Assert.InRange((w.Width - 52) / w.Height, 2.2, 2.25));
 }

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Text.Json;
@@ -13,7 +14,7 @@ public sealed record RunInfo(int Pid, int ConsolePort, int GrpcPort, DateTimeOff
 
 public enum EmulatorState { Stopped, Booting, Running, NotResponding }
 
-/// <summary>Starts, stops and controls the one Halka device.</summary>
+/// <summary>Starts, stops and controls one virtual phone.</summary>
 public sealed class EmulatorHost(HalkaPaths paths)
 {
     public HalkaPaths Paths => paths;
@@ -26,11 +27,11 @@ public sealed class EmulatorHost(HalkaPaths paths)
         ["ANDROID_EMULATOR_HOME"] = paths.Home,
     };
 
-    public static List<string> BuildArgs(HalkaConfig c, int consolePort, int grpcPort, bool embedded)
+    public static List<string> BuildArgs(string device, HalkaConfig c, int consolePort, int grpcPort, bool embedded)
     {
         var a = new List<string>
         {
-            "-avd", Avd.Name, "-port", consolePort.ToString(),
+            "-avd", device, "-port", consolePort.ToString(),
             "-grpc", grpcPort.ToString(), "-grpc-use-token",
             "-gpu", c.Gpu, "-memory", c.RamMb.ToString(), "-cores", c.Cores.ToString(),
             "-no-boot-anim", "-no-metrics",
@@ -38,6 +39,8 @@ public sealed class EmulatorHost(HalkaPaths paths)
         if (!c.QuickBoot) a.Add("-no-snapshot");
         // Halka draws the screen itself; the engine's own window stays hidden.
         if (embedded) a.Add("-qt-hide-window");
+        // For troubleshooting and for machines without hardware acceleration, e.g. HALKA_EMULATOR_ARGS="-accel off".
+        a.AddRange((Environment.GetEnvironmentVariable("HALKA_EMULATOR_ARGS") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries));
         return a;
     }
 
@@ -75,25 +78,42 @@ public sealed class EmulatorHost(HalkaPaths paths)
     {
         for (var c = 5554; c <= 5680; c += 2)
             if (!busy.Contains(c) && !busy.Contains(c + 1) && !busy.Contains(c + 3000)) return (c, c + 3000);
-        throw new HalkaException("No free port for the emulator (5554-5680 are all in use).");
+        throw new HalkaException("No free port is left: the Android engine allows at most 64 devices running at once.");
     }
 
     static HashSet<int> BusyPorts() =>
         [.. IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Select((IPEndPoint e) => e.Port)];
 
+    FileStream WaitForTurn()
+    {
+        var file = Path.Combine(paths.RunDir, "start.lock");
+        for (var i = 0; ; i++)
+            try { return new FileStream(file, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException) when (i < 100) { Thread.Sleep(50); }
+    }
+
     public RunInfo Start(HalkaConfig config, bool embedded)
     {
-        if (!paths.IsInstalled) throw new HalkaException("The Android engine is not installed yet. Run: halka setup");
+        if (!paths.HasImage(config.Image))
+            throw new HalkaException($"{AndroidImage.TitleOf(config.Image ?? "")} is not installed yet. Run: halka {(paths.Device == HalkaPaths.DefaultDevice ? "" : $"-d {paths.Device} ")}setup");
         if (Current() is { } running) return running;
+        PcMemory.Require(config);
         Avd.Write(paths, config);
-        var (console, grpc) = PickPorts(BusyPorts());
+        Directory.CreateDirectory(paths.RunDir);
+        Directory.CreateDirectory(Path.GetDirectoryName(paths.LogFile)!);
+        // Two starts at the same moment must not choose the same ports.
+        using var turn = WaitForTurn();
+        var busy = BusyPorts();
+        foreach (var other in new DeviceManager(paths).List())
+            if (new EmulatorHost(paths.For(other)).Current() is { } o) busy.UnionWith([o.ConsolePort, o.ConsolePort + 1, o.GrpcPort]);
+        var (console, grpc) = PickPorts(busy);
         var psi = new ProcessStartInfo(paths.EmulatorExe)
         {
             UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true,
             WorkingDirectory = Path.GetDirectoryName(paths.EmulatorExe)!,
         };
-        foreach (var arg in BuildArgs(config, console, grpc, embedded)) psi.ArgumentList.Add(arg);
+        foreach (var arg in BuildArgs(paths.Device, config, console, grpc, embedded)) psi.ArgumentList.Add(arg);
         foreach (var (k, v) in Env) psi.Environment[k] = v;
 
         var p = Process.Start(psi) ?? throw new HalkaException("The emulator could not be started.");
@@ -185,21 +205,12 @@ public sealed class EmulatorHost(HalkaPaths paths)
         return string.Join('\n', r.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries).TakeLast(lines));
     }
 
-    /// <summary>Resident memory of the emulator and the engine process it launches.</summary>
+    /// <summary>Resident memory of this device's engine process.</summary>
     public long MemoryBytes()
     {
-        if (Current() is null) return 0;
-        long sum = 0;
-        foreach (var p in Process.GetProcesses())
-            using (p)
-                try
-                {
-                    if (p.ProcessName.StartsWith("qemu-system", StringComparison.OrdinalIgnoreCase)
-                        && p.MainModule?.FileName.StartsWith(paths.Sdk, StringComparison.OrdinalIgnoreCase) == true)
-                        sum += p.WorkingSet64;
-                }
-                catch (Exception e) when (e is InvalidOperationException or Win32Exception) { }
-        return sum;
+        if (Current() is not { } r || Discovery.Find(paths, r.GrpcPort) is not { } d) return 0;
+        try { using var p = Process.GetProcessById(d.Pid); return p.WorkingSet64; }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or Win32Exception) { return 0; }
     }
 
     RunInfo Need() => Current() ?? throw new HalkaException("The emulator is not running. Run: halka start");
@@ -239,13 +250,62 @@ public sealed class EmulatorHost(HalkaPaths paths)
         return p.ExitCode;
     }
 
-    public async Task InstallApkAsync(string apk, CancellationToken ct = default)
+    public static readonly string[] Installable = [".apk", ".apks", ".xapk", ".apkm"];
+
+    /// <summary>Installs an APK, or a bundle (.apks, .xapk, .apkm) that holds split APKs and game data.</summary>
+    public async Task InstallApkAsync(string file, CancellationToken ct = default)
     {
-        if (!File.Exists(apk)) throw new HalkaException($"File not found: {apk}");
-        if (!apk.EndsWith(".apk", StringComparison.OrdinalIgnoreCase))
-            throw new HalkaException("Only .apk files can be installed.");
-        var res = await AdbAsync(Need(), TimeSpan.FromMinutes(5), ct, "install", "-r", Path.GetFullPath(apk));
+        if (!File.Exists(file)) throw new HalkaException($"File not found: {file}");
+        var ext = Path.GetExtension(file).ToLowerInvariant();
+        if (!Installable.Contains(ext)) throw new HalkaException("Only .apk, .apks, .xapk and .apkm files can be installed.");
+        var r = Need();
+        if (ext == ".apk") { await RunInstall(r, ["install", "-r", Path.GetFullPath(file)], ct); return; }
+
+        var dir = Directory.CreateTempSubdirectory("halka-bundle-").FullName;
+        try
+        {
+            var apks = new List<string>();
+            var data = new List<string>();
+            using (var zip = ZipFile.OpenRead(file))
+                foreach (var e in zip.Entries)
+                {
+                    var kind = Path.GetExtension(e.Name).ToLowerInvariant();
+                    if (kind is not (".apk" or ".obb")) continue;
+                    // The archive's own folder names are ignored, so nothing can be written outside the temp folder.
+                    var target = Path.Combine(dir, Path.GetFileName(e.Name));
+                    if (File.Exists(target)) continue;
+                    await Task.Run(() => e.ExtractToFile(target), ct);
+                    (kind == ".apk" ? apks : data).Add(target);
+                }
+            // Bundletool archives also carry a single "universal" APK, which must not be mixed with the splits.
+            if (apks.FirstOrDefault(a => Path.GetFileName(a) == "universal.apk") is { } universal) apks = [universal];
+            if (apks.Count == 0) throw new HalkaException("There is no app inside this file.");
+            await RunInstall(r, [apks.Count > 1 ? "install-multiple" : "install", "-r", .. apks], ct);
+            foreach (var obb in data)
+            {
+                // main.<version>.<package>.obb
+                var parts = Path.GetFileNameWithoutExtension(obb).Split('.', 3);
+                if (parts.Length < 3) continue;
+                var folder = "/sdcard/Android/obb/" + DeviceCommands.App(parts[2]);
+                await ShellAsync("mkdir -p " + folder, ct);
+                var push = await AdbAsync(r, TimeSpan.FromMinutes(10), ct, "push", obb, folder + "/");
+                if (push.Code != 0) throw new HalkaException("The app was installed, but its game data could not be copied. " + push.Error);
+            }
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    async Task RunInstall(RunInfo r, string[] args, CancellationToken ct)
+    {
+        var res = await AdbAsync(r, TimeSpan.FromMinutes(10), ct, args);
         if (res.Code != 0 || !res.Text.Contains("Success")) throw new HalkaException(ExplainInstall(res.Text + "\n" + res.Error));
+    }
+
+    /// <summary>Copies any file to the device's Download folder.</summary>
+    public async Task PushAsync(string file, CancellationToken ct = default)
+    {
+        var res = await AdbAsync(Need(), TimeSpan.FromMinutes(10), ct, "push", Path.GetFullPath(file), "/sdcard/Download/");
+        if (res.Code != 0) throw new HalkaException("Copy failed. " + res.Error);
     }
 
     public static string ExplainInstall(string output) => output switch
@@ -259,9 +319,9 @@ public sealed class EmulatorHost(HalkaPaths paths)
         _ => "Install failed: " + output.Trim(),
     };
 
-    static string OutputPath(string? file, string ext)
+    string OutputPath(string? file, string ext)
     {
-        file = Path.GetFullPath(file ?? Path.Combine(HalkaPaths.Pictures, $"halka-{DateTime.Now:yyyyMMdd-HHmmss}.{ext}"));
+        file = Path.GetFullPath(file ?? Path.Combine(HalkaPaths.Pictures, $"{paths.Device}-{DateTime.Now:yyyyMMdd-HHmmss}.{ext}"));
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         return file;
     }

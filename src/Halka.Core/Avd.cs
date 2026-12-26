@@ -4,16 +4,15 @@ namespace Halka.Core;
 
 public static class Avd
 {
-    public const string Name = "halka";
-
-    public static string BuildConfig(HalkaConfig c)
+    public static string BuildConfig(string name, HalkaConfig c)
     {
+        var image = c.Image ?? AndroidImage.Original;
         var kv = new (string, string)[]
         {
-            ("AvdId", Name),
-            ("PlayStore.enabled", "false"),
+            ("AvdId", name),
+            ("PlayStore.enabled", AndroidImage.TypeOf(image) == "play" ? "yes" : "no"),
             ("abi.type", "x86_64"),
-            ("avd.ini.displayname", "Halka"),
+            ("avd.ini.displayname", name),
             ("avd.ini.encoding", "UTF-8"),
             ("disk.dataPartition.size", "6G"),
             ("fastboot.forceColdBoot", c.QuickBoot ? "no" : "yes"),
@@ -36,9 +35,9 @@ public static class Avd
             ("hw.mainKeys", "no"),
             ("hw.ramSize", c.RamMb.ToString()),
             ("hw.sdCard", "no"),
-            ("image.sysdir.1", "system-images/android-34/default/x86_64/"),
+            ("image.sysdir.1", $"system-images/{image.Replace(';', '/')}/"),
             ("showDeviceFrame", "no"),
-            ("tag.id", "default"),
+            ("tag.id", AndroidImage.TagOf(image)),
             ("vm.heapSize", "256"),
         };
         var sb = new StringBuilder();
@@ -53,7 +52,7 @@ public static class Avd
         // The emulator rejects an SDK root that has no "platforms" folder.
         Directory.CreateDirectory(Path.Combine(p.Sdk, "platforms"));
         AtomicFile.Write(p.AvdIni,
-            $"avd.ini.encoding=UTF-8\npath={p.AvdDir}\npath.rel=avd/{Name}.avd\ntarget=android-34\n");
-        AtomicFile.Write(Path.Combine(p.AvdDir, "config.ini"), BuildConfig(c));
+            $"avd.ini.encoding=UTF-8\npath={p.AvdDir}\npath.rel=avd/{p.Device}.avd\ntarget={AndroidImage.PlatformOf(c.Image ?? AndroidImage.Original)}\n");
+        AtomicFile.Write(Path.Combine(p.AvdDir, "config.ini"), BuildConfig(p.Device, c));
     }
 }

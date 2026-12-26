@@ -5,32 +5,37 @@ namespace Halka.Core;
 
 public sealed record HalkaConfig
 {
-    public int RamMb { get; init; }
-    public int Cores { get; init; }
+    /// <summary>Which official Android image the phone uses, see <see cref="AndroidImage"/>. Fixed once the phone has data.</summary>
+    public string? Image { get; init; }
+
+    public int RamMb { get; init; } = MinRamMb;
+    public int Cores { get; init; } = 2;
     public int Width { get; init; } = 720;
     public int Height { get; init; } = 1280;
     public int Density { get; init; } = 320;
     public string Gpu { get; init; } = "host";
     public bool Watchdog { get; init; } = true;
     public bool QuickBoot { get; init; } = true;
-    /// <summary>SHA-256 of the Android SDK license text the user accepted, or null.</summary>
-    public string? AcceptedLicense { get; init; }
+    /// <summary>The engine raises anything lower to this, so smaller values would be a false promise.</summary>
+    public const int MinRamMb = 2560;
 
     public static readonly string[] GpuModes = ["host", "auto", "swiftshader_indirect"];
 
-    /// <summary>Defaults sized to the PC: small machines get a smaller guest.</summary>
-    public static HalkaConfig DefaultsFor(long totalRamBytes, int logicalCores)
+    /// <summary>Defaults sized to the PC.</summary>
+    public static HalkaConfig DefaultsFor(int logicalCores)
     {
-        var gb = totalRamBytes / (1024.0 * 1024 * 1024);
         return new HalkaConfig
         {
-            RamMb = gb < 7.5 ? 1536 : 2048,
+            Image = AndroidImage.Recommended,
+            // The tall shape of today's phones, at a size that stays light to draw.
+            Width = 720, Height = 1600, Density = 280,
+            RamMb = MinRamMb,
             Cores = logicalCores >= 8 ? 4 : 2,
         };
     }
 
     public static HalkaConfig DefaultsForThisPc() =>
-        DefaultsFor(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes, Environment.ProcessorCount);
+        DefaultsFor(Environment.ProcessorCount);
 
     public static HalkaConfig Load(HalkaPaths paths)
     {
@@ -40,7 +45,7 @@ public sealed record HalkaConfig
             var c = JsonSerializer.Deserialize(File.ReadAllText(paths.ConfigFile), HalkaJson.Default.HalkaConfig)
                     ?? DefaultsForThisPc();
             var d = DefaultsForThisPc();
-            return c with { RamMb = c.RamMb == 0 ? d.RamMb : c.RamMb, Cores = c.Cores == 0 ? d.Cores : c.Cores };
+            return c with { Image = AndroidImage.IsValid(c.Image) ? c.Image : AndroidImage.Original, RamMb = Math.Max(c.RamMb, MinRamMb), Cores = c.Cores == 0 ? d.Cores : c.Cores };
         }
         catch (JsonException e)
         {
@@ -69,7 +74,7 @@ public sealed record HalkaConfig
 
     public HalkaConfig With(string key, string value) => key.ToLowerInvariant() switch
     {
-        "ram" => this with { RamMb = Int(key, value, 1024, 16384) },
+        "ram" => this with { RamMb = Int(key, value, MinRamMb, 16384) },
         "cores" => this with { Cores = Int(key, value, 1, 16) },
         "width" => this with { Width = Int(key, value, 320, 3840) },
         "height" => this with { Height = Int(key, value, 320, 3840) },
@@ -105,5 +110,7 @@ public static class AtomicFile
 [JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(HalkaConfig))]
 [JsonSerializable(typeof(RunInfo))]
+[JsonSerializable(typeof(List<InputEvent>))]
+[JsonSerializable(typeof(Dictionary<string, double[]>))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
 public sealed partial class HalkaJson : JsonSerializerContext;

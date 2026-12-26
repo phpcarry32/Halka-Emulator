@@ -12,11 +12,12 @@ public static class Doctor
         };
         var mem = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 1e9;
         list.Add(new("Memory", mem * 1000 > config.RamMb * 1.5, $"{mem:0.#} GB in the PC, {config.RamMb} MB for Android",
-            "Lower it with: halka config ram 1536"));
+            "Lower it with: halka config ram 2560"));
         var root = Directory.Exists(paths.Home) ? paths.Home : Path.GetPathRoot(paths.Home)!;
         var free = new DriveInfo(root).AvailableFreeSpace / 1e9;
-        list.Add(new("Disk space", free > (paths.IsInstalled ? 3 : 10), $"{free:0.#} GB free", "Free some space on this drive."));
+        list.Add(new("Disk space", free > (paths.IsInstalled ? 3 : 15), $"{free:0.#} GB free", "Free some space on this drive."));
         list.Add(new("Android engine", paths.IsInstalled, paths.IsInstalled ? "installed" : "not installed", "Run: halka setup"));
+        list.Add(new("Android version", paths.HasImage(config.Image), AndroidImage.TitleOf(config.Image ?? "") + (paths.HasImage(config.Image) ? "" : ", not installed"), "Run: halka setup"));
         if (paths.IsInstalled)
         {
             try

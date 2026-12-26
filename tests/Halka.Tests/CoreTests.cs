@@ -18,12 +18,12 @@ public sealed class TempHome : IDisposable
 public class ConfigTests
 {
     [Theory]
-    [InlineData(4, 4, 1536, 2)]
-    [InlineData(16, 8, 2048, 4)]
-    public void Defaults_follow_the_pc(int gb, int cpus, int ram, int cores)
+    [InlineData(4, 2)]
+    [InlineData(8, 4)]
+    public void Defaults_follow_the_pc(int cpus, int cores)
     {
-        var c = HalkaConfig.DefaultsFor((long)gb << 30, cpus);
-        Assert.Equal((ram, cores), (c.RamMb, c.Cores));
+        var c = HalkaConfig.DefaultsFor(cpus);
+        Assert.Equal((2560, cores), (c.RamMb, c.Cores));
     }
 
     [Fact]
@@ -42,7 +42,7 @@ public class ConfigTests
     public void Damaged_file_is_reported_not_overwritten()
     {
         using var h = new TempHome();
-        File.WriteAllText(h.Paths.ConfigFile, "{ broken");
+        AtomicFile.Write(h.Paths.ConfigFile, "{ broken");
         Assert.Throws<HalkaException>(() => HalkaConfig.Load(h.Paths));
         Assert.Equal("{ broken", File.ReadAllText(h.Paths.ConfigFile));
     }
@@ -51,9 +51,9 @@ public class ConfigTests
     public void Avd_is_written_with_settings()
     {
         using var h = new TempHome();
-        Avd.Write(h.Paths, new HalkaConfig { RamMb = 1536, Cores = 2 });
+        Avd.Write(h.Paths, new HalkaConfig { RamMb = 3072, Cores = 2 });
         var ini = File.ReadAllText(Path.Combine(h.Paths.AvdDir, "config.ini"));
-        Assert.Contains("hw.ramSize=1536\n", ini);
+        Assert.Contains("hw.ramSize=3072\n", ini);
         Assert.Contains("hw.gsmModem=yes\n", ini);
         Assert.Contains(h.Paths.AvdDir, File.ReadAllText(h.Paths.AvdIni));
     }
@@ -231,11 +231,12 @@ public class SdkTests
         var zip = Zip(("platform-tools/adb.txt", "new"), ("platform-tools/lib/a.txt", "a"));
         var server = new FakeServer(zip, zip.Length / 2);
         var m = new SdkManager(h.Paths, new HttpClient(server));
-        var old = m.FolderFor(SdkPart.PlatformTools);
+        var old = m.FolderFor(Package(zip));
         Directory.CreateDirectory(old);
         File.WriteAllText(Path.Combine(old, "stale.txt"), "old");
 
-        await m.InstallAsync([Package(zip)], new HalkaConfig { AcceptedLicense = "x" });
+        m.AcceptedLicense = "x";
+        await m.InstallAsync([Package(zip)]);
 
         Assert.Equal([null, zip.Length / 2], server.Ranges);
         Assert.Equal("new", File.ReadAllText(Path.Combine(old, "adb.txt")));
@@ -250,11 +251,12 @@ public class SdkTests
         using var h = new TempHome();
         var zip = Zip(("a/b", "c"));
         var m = new SdkManager(h.Paths, new HttpClient(new FakeServer(zip, zip.Length)));
-        await Assert.ThrowsAsync<HalkaException>(() => m.InstallAsync([Package(zip)], new HalkaConfig()));
+        await Assert.ThrowsAsync<HalkaException>(() => m.InstallAsync([Package(zip)]));
+        m.AcceptedLicense = "x";
         var bad = Package(zip) with { Sha1 = new string('0', 40) };
-        var e = await Assert.ThrowsAsync<HalkaException>(() => m.InstallAsync([bad], new HalkaConfig { AcceptedLicense = "x" }));
+        var e = await Assert.ThrowsAsync<HalkaException>(() => m.InstallAsync([bad]));
         Assert.Contains("checksum", e.Message);
-        Assert.False(Directory.Exists(m.FolderFor(SdkPart.PlatformTools)));
+        Assert.False(Directory.Exists(m.FolderFor(Package(zip))));
     }
 
     [Fact]
@@ -276,7 +278,7 @@ public class HostTests
     [Fact]
     public void Args_reflect_settings()
     {
-        var a = EmulatorHost.BuildArgs(new HalkaConfig { RamMb = 2048, Cores = 4, QuickBoot = false }, 5554, 8554, true);
+        var a = EmulatorHost.BuildArgs("halka", new HalkaConfig { RamMb = 2048, Cores = 4, QuickBoot = false }, 5554, 8554, true);
         Assert.Contains("-qt-hide-window", a);
         Assert.Contains("-no-snapshot", a);
         Assert.Equal("2048", a[a.IndexOf("-memory") + 1]);
@@ -333,4 +335,111 @@ public class CliTests
         using var h = new TempHome();
         Assert.Contains("not running", (await Assert.ThrowsAsync<HalkaException>(() => Run(h, "call", "12345"))).Message);
     }
+}
+
+public class ImageTests
+{
+    static string Entry(string id, int rev, string license = "android-sdk-license", string sha = "aa") => $"""
+        <remotePackage path="system-images;{id}"><revision><major>{rev}</major></revision><uses-license ref="{license}"/>
+        <dependencies><dependency path="emulator"><min-revision><major>36</major><minor>5</minor><micro>11</micro></min-revision></dependency></dependencies>
+        <channelRef ref="channel-0"/><archives><archive><complete><size>10</size><checksum>{sha}</checksum><url>{sha}.zip</url></complete></archive></archives></remotePackage>
+        """;
+
+    static List<AndroidImage> All(params string[] entries) =>
+        AndroidImage.Sort(SdkCatalog.FindImages($"<r>{string.Concat(entries)}</r>", "windows", SdkCatalog.ImageLists[0]));
+
+    static readonly List<AndroidImage> List = All(
+        Entry("android-34;default;x86_64", 4), Entry("android-37.2;google_apis_playstore_ps16k;x86_64", 8), Entry("android-37.2;google_apis_playstore;x86_64", 8),
+        Entry("android-38.0-beta2;google_apis_playstore_ps16k;x86_64", 2), Entry("android-37.0;google_apis;x86_64", 8), Entry("android-29;google_apis_playstore;x86_64", 8, sha: "old"),
+        Entry("android-29;google_apis_playstore;x86_64", 9, sha: "new"), Entry("android-37.2;google_apis_playstore;arm64-v8a", 8), Entry("android-canary-20261209;default;x86_64", 1),
+        Entry("android-36;default;x86_64", 1, "some-other-license"), Entry("android-..;/../x;x86_64", 1));
+
+    [Fact]
+    public void Lists_only_usable_images_newest_first() => Assert.Equal(
+        ["android-38.0-beta2;google_apis_playstore_ps16k;x86_64", "android-37.2;google_apis_playstore;x86_64", "android-37.2;google_apis_playstore_ps16k;x86_64",
+         "android-37.0;google_apis;x86_64", "android-34;default;x86_64", "android-29;google_apis_playstore;x86_64", "android-canary-20261209;default;x86_64"], List.Select(i => i.Id));
+
+    [Theory]
+    [InlineData(null, null, "android-37.2;google_apis_playstore;x86_64")]
+    [InlineData("17", null, "android-37.2;google_apis_playstore;x86_64")]
+    [InlineData("17", "google", "android-37.0;google_apis;x86_64")]
+    [InlineData("37.2", null, "android-37.2;google_apis_playstore;x86_64")]
+    [InlineData("18", null, "android-38.0-beta2;google_apis_playstore_ps16k;x86_64")]
+    [InlineData("14", null, "android-34;default;x86_64")]
+    [InlineData("android-29;google_apis_playstore;x86_64", null, "android-29;google_apis_playstore;x86_64")]
+    public void Finds_what_was_typed(string? version, string? type, string id) => Assert.Equal(id, AndroidImage.Find(List, version, type).Id);
+
+    [Fact]
+    public void Says_what_exists()
+    {
+        Assert.Contains("light", Assert.Throws<HalkaException>(() => AndroidImage.Find(List, "14", "play")).Message);
+        Assert.Throws<HalkaException>(() => AndroidImage.Find(List, "99", null));
+        Assert.Equal("new", List.Single(i => i.Id.Contains("-29;")).Package.Sha1);
+        Assert.Equal("36.5.11", List[0].MinEngine);
+        Assert.Equal("Android 18 beta with Google Play", List[0].Title);
+    }
+
+    [Fact]
+    public void Old_settings_keep_android_14_and_new_ones_get_17()
+    {
+        var home = Directory.CreateTempSubdirectory("halka-img-").FullName;
+        try
+        {
+            var p = new HalkaPaths(home);
+            Assert.Equal(AndroidImage.Recommended, HalkaConfig.Load(p).Image);
+            AtomicFile.Write(p.ConfigFile, """{ "ramMb": 2048, "cores": 2, "width": 720, "height": 1280, "density": 320, "gpu": "host" }""");
+            Assert.Equal(AndroidImage.Original, HalkaConfig.Load(p).Image);
+            var d = new DeviceManager(p);
+            d.SetImage("halka", AndroidImage.Recommended);
+            Assert.Equal(AndroidImage.Recommended, HalkaConfig.Load(p).Image);
+            Avd.Write(p, HalkaConfig.Load(p));
+            Assert.Contains("image.sysdir.1=system-images/android-37.2/google_apis_playstore/x86_64/", File.ReadAllText(Path.Combine(p.AvdDir, "config.ini")));
+            Assert.Contains("your data", Assert.Throws<HalkaException>(() => d.SetImage("halka", AndroidImage.Original)).Message);
+            var copy = d.Clone("halka");
+            Assert.Equal(AndroidImage.Recommended, HalkaConfig.Load(p.For(copy)).Image);
+            d.Delete(copy);
+            Assert.Equal(["halka"], d.List());
+        }
+        finally { Directory.Delete(home, true); }
+    }
+}
+
+public class InputTests
+{
+    [Fact]
+    public async Task Macros_survive_saving_and_play_in_order()
+    {
+        var home = Directory.CreateTempSubdirectory("halka-mac-").FullName;
+        try
+        {
+            var m = new Macros(new HalkaPaths(home));
+            var r = new MacroRecorder();
+            r.Add(new() { X = 0.5, Y = 0.25, Down = true }, 1000);
+            r.Add(new() { X = 0.5, Y = 0.25 }, 1030);
+            r.Add(new() { Text = "hi" }, 1040);
+            m.Save("login", r.Finish());
+            var seen = new List<InputEvent>();
+            await Macros.PlayAsync(m.Load("login"), 2, e => { seen.Add(e); return Task.CompletedTask; }, default);
+            Assert.Equal([0, 30, 10, 0, 30, 10], seen.Select(e => e.Wait));
+            Assert.Equal("hi", seen[2].Text);
+            Assert.Throws<HalkaException>(() => m.Load("../config"));
+        }
+        finally { Directory.Delete(home, true); }
+    }
+
+    [Fact]
+    public void Routes_keep_the_wanted_speed()
+    {
+        var p = GpsRoute.Read("""<gpx><trk><trkseg><trkpt lat="23.8" lon="90.4"/><trkpt lat="23.81" lon="90.4"/></trkseg></trk></gpx>""", 36);
+        Assert.InRange(GpsRoute.Meters(p[0], p[1]), 9.9, 10.1);
+        Assert.Equal((23.81, 90.4), p[^1]);
+        Assert.Throws<HalkaException>(() => GpsRoute.Read("<gpx/>", 36));
+        Assert.Throws<HalkaException>(() => GpsRoute.Read("not xml", 36));
+    }
+
+    [Theory]
+    [InlineData("save", "a;b")]
+    [InlineData("load", null)]
+    [InlineData("format", "x")]
+    public void Bad_snapshot_requests_are_refused(string action, string? name) => Assert.Throws<HalkaException>(() => ConsoleCommands.Snapshot(action, name));
 }
