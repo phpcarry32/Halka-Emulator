@@ -42,6 +42,10 @@ public sealed class EmulatorHost(HalkaPaths paths)
         if (embedded) a.Add("-qt-hide-window");
         // For troubleshooting and for machines without hardware acceleration, e.g. HALKA_EMULATOR_ARGS="-accel off".
         a.AddRange((Environment.GetEnvironmentVariable("HALKA_EMULATOR_ARGS") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        // The engine opens Android's disk in a mode that ignores "write this down now". A crash or a power cut then loses
+        // even files that Android had saved long ago. This makes it obey. It must stay last: the rest goes to QEMU.
+        if (!a.Contains("-qemu")) a.Add("-qemu");
+        a.AddRange(["-set", "drive.userdata.cache.no-flush=off"]);
         return a;
     }
 
