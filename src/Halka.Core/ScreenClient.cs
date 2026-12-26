@@ -171,8 +171,9 @@ public sealed class ScreenClient : IDisposable
     async IAsyncEnumerable<Frame> ReportedAsync(int width, int height, [EnumeratorCancellation] CancellationToken ct)
     {
         using var memory = new SharedPicture(width, height);
-        // Where shared memory does not work, the pictures travel inside the messages instead.
-        for (var shared = true; ; shared = false)
+        // On Windows the engine's shared memory keeps showing the first picture (measured: 1 new of 73, against 61 of 86
+        // inside the messages), so there, and wherever else it does not work, the pictures travel in the messages.
+        for (var shared = !OperatingSystem.IsWindows(); ; shared = false)
         {
             var empty = 0;
             using var call = _client.streamScreenshot(memory.Format(shared), _auth, cancellationToken: ct);
