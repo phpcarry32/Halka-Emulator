@@ -20,6 +20,37 @@ jobs:
       - run: dotnet tool install -g vpk --version 1.2.161
       - run: ./build-installer.sh
         shell: bash
+      - name: Install silently and try the installed programs
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $t = Measure-Command { Start-Process dist/installer/HalkaEmulator-win-Setup.exe -ArgumentList '--silent' -Wait }
+          "Installed in $([math]::Round($t.TotalSeconds, 1)) s"
+          $dir = "$env:LOCALAPPDATA\HalkaEmulator\current"
+          & "$dir\halka.exe" version
+          if ($LASTEXITCODE -ne 0) { throw "halka.exe failed" }
+          $path = [Environment]::GetEnvironmentVariable('Path', 'User')
+          if (($path -split ';') -notcontains $dir) { throw "PATH was not updated: $path" }
+          Get-Process HalkaEmulator -ErrorAction SilentlyContinue | Stop-Process
+          $p = Start-Process "$dir\HalkaEmulator.exe" -PassThru
+          Start-Sleep 8
+          $p.Refresh()
+          if ($p.HasExited) { throw "The window closed with code $($p.ExitCode)" }
+          "Window memory: $([math]::Round($p.WorkingSet64 / 1MB)) MB"
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("$pwd\dist\window.png")
+          $p | Stop-Process
+          Start-Process "$env:LOCALAPPDATA\HalkaEmulator\Update.exe" -ArgumentList 'uninstall', '--silent' -Wait
+          $path = [Environment]::GetEnvironmentVariable('Path', 'User')
+          if (($path -split ';') -contains $dir) { throw "PATH entry was left behind" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: window-screenshot
+          path: dist/window.png
       - uses: actions/upload-artifact@v4
         with:
           name: halka-windows-installer
