@@ -1,0 +1,47 @@
+name: page pictures
+# Takes real pictures of Android 17 inside Halka for the README.
+on:
+  push:
+    paths: [.github/workflows/shots.yml]
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      AVALONIA_TELEMETRY_OPTOUT: 1
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      HALKA_HOME: /mnt/halka
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: |
+          sudo chmod 666 /dev/kvm
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL
+          sudo mkdir -p /mnt/halka && sudo chown "$USER" /mnt/halka
+          sudo apt-get install -y -q xvfb libpulse0 libxkbfile1 imagemagick > /dev/null
+          dotnet publish src/Halka.Cli -c Release -o out/cli > /dev/null; dotnet build-server shutdown > /dev/null
+      - run: |
+          set +e +o pipefail
+          export PATH="$PWD/out/cli:$PATH" DISPLAY=:99; Xvfb :99 > /dev/null 2>&1 &
+          export PATH="$PWD/out/cli:$PATH" DISPLAY=:99; sleep 2
+          yes yes | halka setup --android 17 --type play | tr '\r' '\n' | tail -n 1
+          halka config gpu swiftshader_indirect; halka config cores 3; halka config ram 4096
+          timeout 640 halka start | tail -n 1
+          sleep 90
+          halka shell 'settings put global sysui_demo_allowed 1; d="am broadcast -a com.android.systemui.demo -e command"; $d enter; $d clock -e hhmm 1000; $d battery -e level 100 -e plugged false; $d network -e wifi show -e level 4; $d notifications -e visible false' > /dev/null
+          pic() { sleep "${2:-6}"; timeout 90 halka screenshot "$PWD/out/$1.png" > /dev/null; }
+          halka key home; pic home 10
+          halka shell "input swipe 360 1300 360 300 250"; pic apps
+          halka key home; sleep 2; halka shell "am start -a android.settings.SETTINGS" > /dev/null; pic settings 12
+          halka shell "am start -a android.settings.DEVICE_INFO_SETTINGS" > /dev/null; pic about 12
+          halka key home; sleep 2; halka shell "cmd statusbar expand-settings"; pic quick 8
+          halka shell "cmd statusbar collapse"; halka dark on > /dev/null; halka key home; pic dark 10
+          halka dark off > /dev/null; halka sms 01700000000 "Hello from Halka"; pic sms 4
+          halka key home; halka call 01700000000; pic call 6
+          halka devices
+          for f in home apps settings about quick dark sms call; do convert out/$f.png -quality 88 out/$f.jpg && echo "JPG $f" && base64 -w 200 out/$f.jpg && echo END; done
+          halka stop
