@@ -306,13 +306,16 @@ public sealed class EmulatorHost(HalkaPaths paths)
                 catch (HalkaException) { }
                 Trouble = null;
                 // "Boot completed" comes before the home screen: until that is there, only a dead wallpaper would show.
-                var quick = LoadedSnapshot();
-                var left = until - DateTimeOffset.UtcNow;
-                if (!await WaitHomeAsync(r, quick && canRestart ? QuickHomeLimit : left < HomeLimit ? left : HomeLimit, ct))
+                // Most starts have it within a minute. Only after that is it asked whether this was a quick start, because
+                // the engine may write that to its log a moment after Android already answers.
+                if (!await WaitHomeAsync(r, QuickHomeLimit, ct))
                 {
-                    // The state saved at the last stop may itself have had no home screen, and would bring that back every time.
-                    if (quick && canRestart) { await RestartFreshAsync(); continue; }
-                    Trouble = "Android runs, but its home screen has not appeared yet. Wait a little, or stop and start it again.";
+                    // The state saved at the last stop may itself be hung or have no home screen, and would bring that back every time.
+                    if (canRestart && LoadedSnapshot()) { await RestartFreshAsync(); continue; }
+                    var left = until - DateTimeOffset.UtcNow;
+                    var more = HomeLimit - QuickHomeLimit;
+                    if (!await WaitHomeAsync(r, left < more ? left : more, ct))
+                        Trouble = "Android runs, but its home screen has not appeared yet. Wait a little, or stop and start it again.";
                 }
                 try { await new ProxyControl(this).ApplyAsync(ct); }
                 catch (HalkaException e) { Trouble = e.Message; }

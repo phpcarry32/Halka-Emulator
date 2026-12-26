@@ -3,7 +3,7 @@
 # Needs the .NET 10 SDK and:  dotnet tool install -g vpk --version 1.2.161
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION="${1:-0.3.14}"
+VERSION="${1:-0.3.15}"
 VPK="${VPK:-vpk}"
 rm -rf dist/app dist/installer
 for project in Halka.Cli Halka.App; do
