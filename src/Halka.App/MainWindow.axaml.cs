@@ -69,6 +69,7 @@ public partial class MainWindow : Window
         AddHandler(DragDrop.DragOverEvent, (_, e) => e.DragEffects = Vm.IsRunning ? DragDropEffects.Copy : DragDropEffects.None);
         AddHandler(DragDrop.DropEvent, (_, e) => _ = Vm.TakeFilesAsync(Paths(e.DataTransfer.TryGetFiles())));
         DataContextChanged += (_, _) => Hook();
+        Stage.SizeChanged += (_, _) => CheckStreamSize();
         Opened += (_, _) => { Height = HeightFor(Height, Room().Height, MinHeight); KeepOnScreen(); };
     }
 
@@ -77,13 +78,14 @@ public partial class MainWindow : Window
         if (DataContext is not MainViewModel vm) return;
         vm.CloseRequested = Close;
         vm.Connected += (r, ct) => _ = StreamAsync(r, ct);
+        vm.Connected += (_, _) => _sawPicture = false;
         vm.Disconnected += () => { _screen?.Dispose(); _screen = null; vm.Client = null; Screen.Source = null; _bitmap = null; };
         vm.PropertyChanged += (_, e) =>
         {
             // The panel grows the window instead of squeezing the phone screen.
             if (e.PropertyName == nameof(MainViewModel.PanelOpen)) FitPanel(vm.PanelOpen);
             if (e.PropertyName == nameof(MainViewModel.Rotation)) Turn(vm.Rotation);
-            if (e.PropertyName == nameof(MainViewModel.IsRunning) && vm.IsRunning) FitScreen(_wide);
+            if (e.PropertyName == nameof(MainViewModel.IsRunning) && vm.IsRunning) { FitScreen(_wide); _ = WarnIfBlackAsync(); }
         };
     }
 
@@ -183,6 +185,29 @@ public partial class MainWindow : Window
     bool _scrolling;
 
     // ---- live screen ----
+    CancellationTokenSource? _resized;
+    (int, int) _streaming;
+
+    (int Width, int Height) StreamSize()
+    {
+        double w = Vm.Config.Width, h = Vm.Config.Height;
+        var shown = Math.Max(Stage.Bounds.Width, Stage.Bounds.Height) * RenderScaling / Math.Max(w, h);
+        return ScaledFor((int)w, (int)h, shown);
+    }
+
+    /// <summary>In steps, so that dragging the window's edge does not restart the picture all the time.</summary>
+    public static (int Width, int Height) ScaledFor(int width, int height, double shown)
+    {
+        var step = shown <= 0.5 ? 0.5 : shown <= 0.75 ? 0.75 : 1;
+        return ((int)(width * step) / 2 * 2, (int)(height * step) / 2 * 2);
+    }
+
+    void CheckStreamSize()
+    {
+        if (_resized is not { } r || StreamSize() == _streaming) return;
+        try { r.Cancel(); } catch (ObjectDisposedException) { }
+    }
+
     async Task StreamAsync(RunInfo run, CancellationToken ct)
     {
         // The engine opens its control port a little after it starts, and can drop it during a restart.
@@ -194,7 +219,15 @@ public partial class MainWindow : Window
                 client = new ScreenClient(run.GrpcPort, Discovery.Token(Vm.Paths, run.GrpcPort));
                 _screen = Vm.Client = client;
                 _ = CopyFromAndroidAsync(client, ct);
-                await foreach (var f in client.FramesAsync(Vm.Config.Width, Vm.Config.Height, ct)) Show(f);
+                // Only as many pixels as the window shows: a small window then costs a fraction of the work.
+                while (!ct.IsCancellationRequested)
+                {
+                    using var size = _resized = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    var (w, h) = _streaming = StreamSize();
+                    try { await foreach (var f in client.FramesAsync(w, h, size.Token)) Show(f); }
+                    catch (Exception e) when (e is RpcException or OperationCanceledException && size.IsCancellationRequested && !ct.IsCancellationRequested) { continue; }
+                    if (!size.IsCancellationRequested) break;
+                }
             }
             catch (Exception e) when (e is RpcException or OperationCanceledException or ObjectDisposedException or IOException or HttpRequestException) { }
             finally { client?.Dispose(); }
@@ -211,6 +244,17 @@ public partial class MainWindow : Window
             for (var y = 0; y < f.Height; y++)
                 Marshal.Copy(f.Rgba, y * f.Width * 4, fb.Address + y * fb.RowBytes, f.Width * 4);
         Screen.InvalidateVisual();
+        if (_sawPicture) return;
+        for (var i = 0; i < f.Rgba.Length; i += 4 * 97)
+            if (f.Rgba[i] + f.Rgba[i + 1] + f.Rgba[i + 2] > 30) { _sawPicture = true; return; }
+    }
+    bool _sawPicture;
+
+    /// <summary>Some graphics drivers draw nothing at all. Then the person should learn what to change, not stare at black.</summary>
+    async Task WarnIfBlackAsync()
+    {
+        await Task.Delay(TimeSpan.FromSeconds(25));
+        if (!_sawPicture && DataContext is MainViewModel { IsRunning: true } vm) vm.WarnBlack();
     }
 
     void Touch(Point p, bool down)

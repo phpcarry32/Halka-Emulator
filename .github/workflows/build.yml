@@ -22,7 +22,7 @@ jobs:
         shell: bash
       - name: Install silently and try the installed programs
         shell: pwsh
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: |
           $t = Measure-Command { Start-Process dist/installer/HalkaEmulator-win-Setup.exe -ArgumentList '--silent' -Wait }
           "Installed in $([math]::Round($t.TotalSeconds, 1)) s"
@@ -46,6 +46,15 @@ jobs:
           $bmp.Save("$pwd\dist\window.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
           "JPG window"; [Convert]::ToBase64String([IO.File]::ReadAllBytes("$pwd\dist\window.jpg")) -replace '(.{200})', "`$1`n"; "END"
           $p | Stop-Process
+          # Halka must be able to replace itself: offer it a newer build from a folder, as GitHub would.
+          Copy-Item dist/installer dist/keep -Recurse
+          bash ./build-installer.sh 99.0.0 | Out-Null
+          $env:HALKA_UPDATE_SOURCE = "$pwd\dist\installer"
+          & "$dir\halka.exe" update app
+          for ($i = 0; $i -lt 45; $i++) { Start-Sleep 2; $now = & "$dir\halka.exe" version 2>$null; if ("$now" -match '99\.0\.0') { break } }
+          if ("$now" -notmatch '99\.0\.0') { throw "The update did not arrive: $now" }
+          "Updated itself to $now"
+          Remove-Item dist/installer -Recurse; Move-Item dist/keep dist/installer
           Start-Process "$env:LOCALAPPDATA\HalkaEmulator\Update.exe" -ArgumentList 'uninstall', '--silent' -Wait
           $path = [Environment]::GetEnvironmentVariable('Path', 'User')
           if (($path -split ';') -contains $dir) { throw "PATH entry was left behind" }

@@ -71,7 +71,9 @@ static class Detached
             if (!UpdateProcThreadAttribute(list, 0, HandleList, handles, 2 * IntPtr.Size, 0, 0)) throw new Win32Exception();
             environment = Marshal.StringToHGlobalUni(block);
             var start = new StartupInfoEx { Size = Marshal.SizeOf<StartupInfoEx>(), Flags = 0x100, In = nothing, Out = output, Err = output, Attributes = list };
-            const uint Flags = 0x00080000 | 0x00000400 | 0x08000000; // extended startup info, Unicode environment, no console window
+            // Extended startup info, Unicode environment, no console window, and a little less priority than the programs in
+            // use, so that the PC stays quick while Android works hard.
+            const uint Flags = 0x00080000 | 0x00000400 | 0x08000000 | 0x00004000;
             if (!CreateProcessW(exe, line, 0, 0, true, Flags, environment, folder, ref start, out var p)) throw new Win32Exception();
             CloseHandle(p.Thread);
             CloseHandle(p.Process);

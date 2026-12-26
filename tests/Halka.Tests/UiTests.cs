@@ -95,6 +95,10 @@ public class UiTests
         Assert.Equal("203.0.113.7:8080:me:secret", HalkaConfig.Load(vm.Paths).Proxy);
     });
 
+    [Theory, InlineData(0.4, 360, 800), InlineData(0.6, 540, 1200), InlineData(1.4, 720, 1600)]
+    public void Streams_only_the_pixels_that_are_shown(double shown, int width, int height) =>
+        Assert.Equal((width, height), MainWindow.ScaledFor(720, 1600, shown));
+
     [Fact]
     public void Window_stays_inside_a_small_screen()
     {

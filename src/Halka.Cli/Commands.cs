@@ -88,6 +88,7 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
         Halka itself
         halka config [name] [value]         ram, cores, gpu, width, height, density, watchdog, quickboot
         halka update                        Update the Android engine to Google's newest stable
+        halka update app                    Update Halka itself
         halka version
 
         The SIM is simulated: calls and SMS never reach a real mobile operator.
@@ -162,6 +163,11 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
                 return 0;
             case "reset":
                 _devices.Reset(a.Length == 1 ? a[0] : throw Usage("reset <device>")); output.WriteLine("Apps and data were erased."); return 0;
+            case "update" when a is ["app"]:
+                var app = Path.Combine(AppContext.BaseDirectory, "HalkaEmulator.exe");
+                if (!File.Exists(app)) throw new HalkaException("Only an installed Halka can update itself.");
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(app, "--update") { UseShellExecute = true });
+                output.WriteLine("Halka updates itself in the background. Check with: halka version"); return 0;
             case "update": return await UpdateAsync(ct);
             case "doctor": return await DoctorAsync(ct);
             case "start": return await StartAsync(a, ct);

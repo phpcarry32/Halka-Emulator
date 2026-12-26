@@ -17,7 +17,7 @@ public partial class App : Application
             // Every phone has its own window; the program ends with the last one.
             desktop.ShutdownMode = Avalonia.Controls.ShutdownMode.OnLastWindowClose;
             desktop.MainWindow = fleet.Open(HalkaPaths.DefaultDevice);
-            _ = AppUpdater.RunAsync();
+            _ = AppUpdater.Shared.RunAsync();
         }
         base.OnFrameworkInitializationCompleted();
     }

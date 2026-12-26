@@ -84,7 +84,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public string StatusText => Phase switch
     {
-        Phase.Booting => L["booting"], Phase.Running => L["running"], Phase.Stopping => L["stopping"],
+        Phase.Booting => L[Directory.Exists(Path.Combine(_host.Paths.AvdDir, "snapshots", "default_boot")) ? "booting" : "firstStart"], Phase.Running => L["running"], Phase.Stopping => L["stopping"],
         Phase.Setup => L["setupTitle"], _ => L["off"],
     };
 
@@ -94,6 +94,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }));
 
     public Strings L { get; } = new();
+    public AppUpdater Updater => AppUpdater.Shared;
     public HalkaPaths Paths => _host.Paths;
 
     // ---- memory "weight" ----
@@ -257,6 +258,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         try { await _host.StopAsync(); }
         finally { Phase = Phase.Off; _fleet.NotifyChanged(); }
     }
+
+    public void WarnBlack() => Say(L[Config.Gpu == "swiftshader_indirect" ? "blackAnyway" : "black"], true);
 
     void EndSession() { _session?.Cancel(); _session = null; MemoryBytes = 0; IsRecordingScreen = false; Disconnected?.Invoke(); }
 

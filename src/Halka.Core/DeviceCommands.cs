@@ -82,6 +82,9 @@ public static partial class DeviceCommands
         : HostPort().IsMatch(v) ? "settings put global http_proxy " + v : throw new HalkaException("Proxy must be host:port, or off.");
 
     [GeneratedRegex(@"^[A-Za-z]+(/[A-Za-z0-9_+-]+)+$")] private static partial Regex Zone();
+    /// <summary>A phone on a desk turns its screen off after a minute; here that would only look like a black, broken window.</summary>
+    public const string StayAwake = "svc power stayon true; settings put system screen_off_timeout 2147483647; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard";
+
     public static bool IsZone(string v) => Zone().IsMatch(v);
 
     /// <summary>

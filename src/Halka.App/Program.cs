@@ -15,6 +15,7 @@ public static class Program
                 .OnAfterUpdateFastCallback(_ => UserPath.Add(AppContext.BaseDirectory))
                 .OnBeforeUninstallFastCallback(_ => UserPath.Remove(AppContext.BaseDirectory));
         velopack.Run();
+        if (args is ["--update"]) { Environment.ExitCode = AppUpdater.UpdateNow(); return; }
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 

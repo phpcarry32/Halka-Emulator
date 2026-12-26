@@ -200,6 +200,8 @@ public sealed class EmulatorHost(HalkaPaths paths)
                 // On a slow PC the file storage comes up a little after "boot completed".
                 try { await AdbAsync(r, TimeSpan.FromSeconds(100), ct, "shell", "f=/sdcard/Download/.halka-ready; i=0; until (echo 1 > $f && rm $f) 2>/dev/null || [ $i -ge 180 ]; do sleep 0.5; i=$((i+1)); done"); }
                 catch (HalkaException) { }
+                try { await AdbAsync(r, TimeSpan.FromSeconds(60), ct, "shell", DeviceCommands.StayAwake); }
+                catch (HalkaException) { }
                 ProxyProblem = null;
                 try { await new ProxyControl(this).ApplyAsync(ct); }
                 catch (HalkaException e) { ProxyProblem = e.Message; }

@@ -26,6 +26,24 @@ public sealed class ScreenClient : IDisposable
     /// <summary>Streams frames through shared memory, so pixels are never copied over the network stack.</summary>
     public async IAsyncEnumerable<Frame> FramesAsync(int width, int height, [EnumeratorCancellation] CancellationToken ct)
     {
+        var shared = true;
+        await foreach (var f in FramesAsync(width, height, true, ct))
+        {
+            if (f is null) { shared = false; break; }
+            yield return f;
+        }
+        if (shared) yield break;
+        // Shared memory does not work on this PC, so the pictures travel inside the messages instead.
+        await foreach (var f in FramesAsync(width, height, false, ct)) if (f is not null) yield return f;
+    }
+
+    /// <summary>A real picture is opaque, even a black one. Only memory that was never written is transparent.</summary>
+    public static bool NeverWritten(ReadOnlySpan<byte> rgba) => rgba.IndexOfAnyExcept((byte)0) < 0;
+
+    /// <summary>Gives null when the engine sends pictures but never writes them into the shared memory.</summary>
+    async IAsyncEnumerable<Frame?> FramesAsync(int width, int height, bool shared, [EnumeratorCancellation] CancellationToken ct)
+    {
+        var empty = 0;
         var size = (long)width * height * 4;
         var file = Path.Combine(Path.GetTempPath(), $"halka-{Environment.ProcessId}-{Guid.NewGuid():N}.frame");
         try
@@ -37,8 +55,8 @@ public sealed class ScreenClient : IDisposable
             var format = new ImageFormat
             {
                 Format = ImageFormat.Types.ImgFormat.Rgba8888, Width = (uint)width, Height = (uint)height,
-                Transport = new ImageTransport { Channel = ImageTransport.Types.TransportChannel.Mmap, Handle = new Uri(file).AbsoluteUri },
             };
+            if (shared) format.Transport = new ImageTransport { Channel = ImageTransport.Types.TransportChannel.Mmap, Handle = new Uri(file).AbsoluteUri };
             using var call = _client.streamScreenshot(format, _auth, cancellationToken: ct);
             await foreach (var img in call.ResponseStream.ReadAllAsync(ct))
             {
@@ -49,6 +67,8 @@ public sealed class ScreenClient : IDisposable
                 var rgba = new byte[bytes];
                 if (img.Image_.Length >= bytes) img.Image_.Span[..(int)bytes].CopyTo(rgba);
                 else view.ReadArray(0, rgba, 0, rgba.Length);
+                if (shared && NeverWritten(rgba)) { if (++empty >= 3) { yield return null; yield break; } continue; }
+                empty = 0;
                 yield return new Frame(w, h, rgba);
             }
         }

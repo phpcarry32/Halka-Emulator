@@ -32,6 +32,7 @@
               </Border.Background>
             </Border>
             <TextBlock Text="{Binding Label}" Margin="26,18" FontSize="22" FontWeight="SemiBold" Foreground="White" IsHitTestVisible="False" />
+            <Button Classes="act quiet" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,18,18,0" Content="{Binding L[updateApply]}" Command="{Binding Updater.ApplyCommand}" IsVisible="{Binding Updater.IsReady}" />
             <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Bottom" Margin="26,0,22,24">
               <StackPanel VerticalAlignment="Bottom">
                 <TextBlock Text="{Binding Headline}" FontSize="36" FontWeight="SemiBold" Foreground="White" Margin="-1,0,0,-8" IsHitTestVisible="False" />
@@ -341,6 +342,11 @@
                 <ComboBox ItemsSource="{Binding Gpus}" SelectedItem="{Binding Gpu}" AutomationProperties.Name="{Binding L[gpu]}" />
                 <CheckBox IsChecked="{Binding QuickBoot}" Content="{Binding L[quickboot]}" />
                 <CheckBox IsChecked="{Binding Watchdog}"><TextBlock Text="{Binding L[watchdog]}" TextWrapping="Wrap" /></CheckBox>
+                <Border Height="8" />
+                <TextBlock Classes="h" Text="{Binding Updater.Version}" />
+                <TextBlock Classes="note" Text="{Binding Updater.Status}" IsVisible="{Binding Updater.HasStatus}" />
+                <Button Classes="act quiet" Content="{Binding L[updateCheck]}" Command="{Binding Updater.CheckCommand}" IsVisible="{Binding Updater.CanCheck}" />
+                <Button Classes="act" Content="{Binding L[updateApply]}" Command="{Binding Updater.ApplyCommand}" IsVisible="{Binding Updater.IsReady}" />
               </StackPanel>
             </StackPanel>
           </ScrollViewer>

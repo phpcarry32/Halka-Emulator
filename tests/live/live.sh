@@ -26,6 +26,7 @@ check doctor "Hardware acceleration" halka doctor
 LIMIT=640 check "first start" Ready halka start
 if [ $bad -gt 1 ]; then halka logs | tail -n 40; echo "Android did not start; the rest is skipped."; exit 1; fi
 check status Running halka status
+check "screen stays on" "2147483647" halka shell "settings get system screen_off_timeout"
 sleep 15
 LIMIT=90 check screenshot "\.png" halka screenshot "$out/home.png"
 LIMIT=200 check "live screen" "Passed!" env HALKA_LIVE="$out" dotnet test tests/Halka.Tests --filter LiveTests
@@ -116,6 +117,7 @@ check pull "" halka pull /sdcard/Download/note.txt "$out/x"
 check record "\.mp4" halka record 6
 kill $mover 2> /dev/null; wait $mover 2> /dev/null
 check "url" "" halka url https://example.com
+check "still awake after minutes" "mWakefulness=Awake" halka shell "dumpsys power | grep mWakefulness="
 LIMIT=310 check "snapshot save" "" halka snapshot save test1
 LIMIT=310 check "snapshot list" "test1" halka snapshot list
 LIMIT=310 check "snapshot load" "" halka snapshot load test1

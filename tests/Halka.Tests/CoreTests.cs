@@ -49,6 +49,13 @@ public class ConfigTests
     }
 
     [Fact]
+    public void Knows_a_black_picture_from_no_picture()
+    {
+        Assert.True(ScreenClient.NeverWritten(new byte[400]));
+        Assert.False(ScreenClient.NeverWritten([0, 0, 0, 255, 0, 0, 0, 255]));
+    }
+
+    [Fact]
     public void One_device_starts_on_a_pc_with_little_free_memory()
     {
         var c = new HalkaConfig { RamMb = 2560, Image = AndroidImage.Original };
@@ -355,7 +362,7 @@ public class CliTests
         Assert.Equal(0, (await Run(h, "config", "ram", "3072")).Item1);
         Assert.Equal("3072", (await Run(h, "config", "ram")).Item2.Trim());
         Assert.Equal(3, (await Run(h, "status")).Item1);
-        Assert.Contains("0.3.0", (await Run(h, "version")).Item2);
+        Assert.Contains("0.3.1", (await Run(h, "version")).Item2);
     }
 
     [Theory]
