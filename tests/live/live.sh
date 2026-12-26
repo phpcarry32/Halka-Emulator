@@ -155,8 +155,9 @@ halka -d halka-2 shell "echo changed > /sdcard/Download/note.txt"
 check "original is untouched" hello halka shell "cat /sdcard/Download/note.txt"
 check "all at once" "\[halka-2\]" halka -d all key home
 else
-  # Two Google Play devices need more than the 8 GB of the test machine, so the second must be refused politely.
-  LIMIT=900 check "second Play device is refused" "halka-2: not started. Only" bash -c "halka start --all; true"
+  # Two Google Play devices need more than 8 GB. On such a machine the second must be refused politely; with more, both run.
+  if [ "$(awk '/MemTotal/{print int($2/1048576)}' /proc/meminfo)" -lt 12 ]; then second="halka-2: not started. Only"; else second="halka-2: ready"; fi
+  LIMIT=900 check "second Play device" "$second" bash -c "halka start --all; true"
   check "first one keeps running" hello halka shell "cat /sdcard/Download/note.txt"
   LIMIT=200 check "stop first" Stopped halka stop
   LIMIT=700 check "start clone alone" Ready halka -d halka-2 start
