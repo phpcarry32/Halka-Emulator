@@ -102,6 +102,8 @@ wait
 LIMIT=300 check "third start" Ready halka start
 LIMIT=200 check "stop again" Stopped halka stop
 LIMIT=200 check clone "halka-2" halka clone halka
+# The compiler's helpers from the build step hold memory that two devices need.
+dotnet build-server shutdown > /dev/null 2>&1; "$python" -c "import time; time.sleep(3)"
 LIMIT=900 check "start both" "halka-2: ready" halka start --all
 grep -hE "napshot|ERROR" "$HALKA_HOME"/logs/*.log | cut -c1-200
 check devices "halka-2 .*running" halka devices
