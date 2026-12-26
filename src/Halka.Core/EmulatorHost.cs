@@ -532,7 +532,8 @@ public sealed class EmulatorHost(HalkaPaths paths)
     public static string ExplainInstall(string output) => output switch
     {
         _ when output.Contains("INSTALL_FAILED_NO_MATCHING_ABIS") =>
-            "This app is built only for ARM phones and has no x86_64 version, so it cannot run here.",
+            Machine.IsAppleChip ? "This app has no version for 64-bit ARM phones, so it cannot run here."
+                : "This app is built only for ARM phones and has no x86_64 version, so it cannot run here.",
         _ when output.Contains("INSTALL_FAILED_INSUFFICIENT_STORAGE") => "The device storage is full.",
         _ when output.Contains("INSTALL_FAILED_OLDER_SDK") => "This app needs a newer Android version than this device has.",
         _ when output.Contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE") =>

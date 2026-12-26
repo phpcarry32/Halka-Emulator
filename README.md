@@ -2,16 +2,17 @@
 
 <img src="docs/logo.svg" width="96" alt="Halka Emulator logo: a white feather on a sunset">
 
-# Halka Emulator: open-source Android emulator for Windows
+# Halka Emulator: open-source Android emulator for Windows and Mac
 
-**Run Android 5 to Android 17 on Windows 10 and 11. Google Play, many phones at once, no ads, and every function in the terminal too.**
+**Run Android 5 to Android 17 on Windows and macOS. Google Play, many phones at once, no ads, and every function in the terminal too.**
 
 [![Latest version](https://img.shields.io/github/v/release/phpcarry32/Halka-Emulator?label=version)](https://github.com/phpcarry32/Halka-Emulator/releases/latest)
 [![Build](https://github.com/phpcarry32/Halka-Emulator/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/phpcarry32/Halka-Emulator/actions/workflows/build.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
+![macOS on Apple and Intel chips](https://img.shields.io/badge/macOS-Apple%20%7C%20Intel-555555)
 
-### [Download for Windows](https://github.com/phpcarry32/Halka-Emulator/releases/latest/download/HalkaEmulator-win-Setup.exe)
+### [Download for Windows](https://github.com/phpcarry32/Halka-Emulator/releases/latest/download/HalkaEmulator-win-Setup.exe) · Mac: [Apple chip](https://github.com/phpcarry32/Halka-Emulator/releases/latest/download/HalkaEmulator-osx-arm64-Setup.pkg) or [Intel](https://github.com/phpcarry32/Halka-Emulator/releases/latest/download/HalkaEmulator-osx-x64-Setup.pkg)
 
 [All downloads](https://github.com/phpcarry32/Halka-Emulator/releases/latest) · [Features](#features) · [Install](#install) · [Terminal commands](#terminal-commands) · [FAQ](#faq)
 
@@ -19,7 +20,7 @@
 
 </div>
 
-Halka Emulator is a free, open-source Android emulator for Windows PCs. It runs Google's official Android system images on Google's own
+Halka Emulator is a free, open-source Android emulator for Windows PCs and Macs. It runs Google's official Android system images on Google's own
 Android Emulator engine, in a small borderless window, and you do not need Android Studio. It is made for trying apps, running several Android
 phones side by side, and automating Android from the command line.
 
@@ -30,7 +31,7 @@ phones side by side, and automating Android from the command line.
 
 | | |
 | --- | --- |
-| **Any Android version** | Every version Google publishes for PCs, from Android 5 to Android 17 and the betas |
+| **Any Android version** | Every version Google publishes for your kind of computer, from Android 5 to Android 17 and the betas |
 | **Google Play** | Play Store, Gmail and Google sign-in, or a smaller Android without Google |
 | **Many phones at once** | Clone a phone with its apps and data, run several together, and repeat your touches on all of them |
 | **Simulated SIM** | Receive test SMS and calls, set the signal, and choose 5G, 4G, 3G or slower |
@@ -61,11 +62,21 @@ phones side by side, and automating Android from the command line.
 
 ## Install
 
+### Windows
+
 1. [Download `HalkaEmulator-win-Setup.exe`](https://github.com/phpcarry32/Halka-Emulator/releases/latest/download/HalkaEmulator-win-Setup.exe) and open it. It needs no administrator rights and adds `halka` to your terminal.
    The installer is not code-signed yet, so Windows SmartScreen may show a warning: choose **More info**, then **Run anyway**.
 2. Open Halka Emulator, read and accept Google's Android SDK license, choose an Android version, and let it download that and the engine
    (about 3 GB for Android 17 with Google Play, about 1.6 GB without Google).
 3. Press **Start**.
+
+### Mac
+
+1. Download the installer for your Mac: [Apple chip (M1 and later)](https://github.com/phpcarry32/Halka-Emulator/releases/latest/download/HalkaEmulator-osx-arm64-Setup.pkg) or [Intel](https://github.com/phpcarry32/Halka-Emulator/releases/latest/download/HalkaEmulator-osx-x64-Setup.pkg).
+   The Apple menu, **About This Mac**, shows which one you have.
+2. Open it. macOS will refuse at first, because Halka is not registered with Apple (that costs a yearly fee). Go to **System Settings, Privacy & Security**,
+   scroll down and choose **Open Anyway**. The same can happen once more when you first open Halka.
+3. Continue as on Windows: accept the license, choose an Android version, press **Start**. New Terminal windows know the `halka` command.
 
 New versions arrive inside Halka itself.
 
@@ -74,15 +85,16 @@ New versions arrive inside Halka itself.
 | | |
 | --- | --- |
 | Windows | 64-bit Windows 10 or 11 |
+| Mac | macOS 14 or later, Apple chip or Intel |
 | RAM | 8 GB or more |
 | Free disk space | About 15 GB, better on an SSD |
-| Processor | Virtualization turned on in the BIOS |
+| Processor | On a PC: virtualization turned on in the BIOS. On a Mac: nothing to do |
 
 `halka doctor` checks these for you.
 
 ## Choose your Android version
 
-Halka offers every version that Google publishes for PCs, from Android 5 to the newest one and its betas.
+Halka offers every version that Google publishes for your kind of computer, from Android 5 to the newest one and its betas.
 New devices use Android 17 with Google Play, so Play Store and Gmail sign-in are there.
 
 ```
@@ -135,7 +147,7 @@ to Android and the engine. `halka help` lists every command.
 - The proxy, with its password, is stored as plain text in Halka's folder in your user profile. Its time zone is looked up at ipwho.is, ipapi.co or ipinfo.io, through the proxy itself.
 - The SIM is simulated. Calls, SMS and network types are for testing and never reach a real mobile operator. 5G mode only removes the speed limit.
 - Google decides about Google accounts. It may still ask for a phone number or refuse a sign-in, and Halka does not hide that it is an emulator.
-- Apps built only for ARM phones may not run.
+- On Windows and Intel Macs, apps built only for ARM phones may not run. On Macs with an Apple chip Android itself is ARM, so those apps fit there.
 - No emulator can promise never to hang. Halka detects it and restarts the device instead.
 
 ## FAQ
@@ -167,8 +179,11 @@ Android 5 to Android 17, and the betas that Google publishes.
 **Is it good for games?**
 Not tested yet, and games built only for ARM phones may not run. For heavy games an emulator made for gaming is the safer choice today.
 
-**Does it work on macOS or Linux?**
-No, Halka is for Windows only.
+**Does it work on a Mac?**
+Yes, on Apple chips (M1 and later) and on Intel, each with its own [installer](#mac).
+
+**Does it work on Linux?**
+There is no Linux version to download. The tests run there, so building it from source should work.
 
 ## Found a problem?
 
@@ -179,13 +194,13 @@ button on that page, which needs a GitHub account. Reports are public: Halka tak
 ## Counting
 
 Halka asks once whether it may be counted. Until you say yes, nothing is sent. After a yes, the app window sends one message a day to
-[Aptabase](https://aptabase.com) with the version of Halka, Windows 10 or 11, and the version of Android. Aptabase works out the country and region from your
+[Aptabase](https://aptabase.com) with the version of Halka, the main version of Windows or macOS, and the version of Android. Aptabase works out the country and region from your
 address. There is no name, no account, no number that stays the same from day to day, and nothing from inside Android. Change it in Settings or with
 `halka usage off`. All of it is in [`UsageCount.cs`](src/Halka.Core/UsageCount.cs).
 
 ## Where things are kept
 
-Everything Halka downloads or creates is in `%USERPROFILE%\.halka`. Set `HALKA_HOME` to use another folder.
+Everything Halka downloads or creates is in `.halka` in your user folder (`%USERPROFILE%\.halka` on Windows, `~/.halka` on a Mac). Set `HALKA_HOME` to use another folder.
 Uninstalling Halka leaves this folder in place, so your Android data survives; delete it yourself to free the space.
 Screenshots and recordings go to `Pictures\Halka`.
 

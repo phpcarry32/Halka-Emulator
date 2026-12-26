@@ -1,5 +1,12 @@
-**Windows only** (64-bit Windows 10 or 11). An early version. Download `HalkaEmulator-win-Setup.exe` and open it; nothing else is needed. Later versions arrive inside Halka itself (Settings, Check for updates).
+**Halka now runs on Macs too.** An early version. Download the file for your computer and open it; nothing else is needed.
 
+- Windows 10 or 11 (64-bit): `HalkaEmulator-win-Setup.exe`
+- Mac with an Apple chip (M1 and later): `HalkaEmulator-osx-arm64-Setup.pkg`
+- Mac with an Intel chip: `HalkaEmulator-osx-x64-Setup.pkg`
+
+If Halka is already installed, use Settings, Check for updates.
+
+- New: Halka for Mac, with the ARM versions of Android on Apple chips
 - The makers of Halka are named in Settings and in `halka version`, and the license and its notices now come with the program
 
-The installer is not signed yet, so Windows may warn: choose More info, then Run anyway. Android itself is downloaded from Google after you accept its license.
+The installers are not signed with a paid certificate yet. Windows may warn: choose More info, then Run anyway. macOS refuses at first: open System Settings, Privacy & Security, scroll down and choose Open Anyway. Android itself is downloaded from Google after you accept its license.
