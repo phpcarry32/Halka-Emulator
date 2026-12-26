@@ -16,7 +16,7 @@ namespace Halka.App;
 public partial class MainWindow : Window
 {
     const double Edge = 5;
-    const double PanelWidth = 292;
+    const double PanelWidth = 320, RailWidth = 60;
     ScreenClient? _screen;
     WriteableBitmap? _bitmap;
     bool _touching, _closing, _swallowText;
@@ -91,7 +91,7 @@ public partial class MainWindow : Window
     {
         if (open == _panelShown) return;
         _panelShown = open;
-        MinWidth = open ? 350 + PanelWidth : 350;
+        MinWidth = open ? 340 + PanelWidth : 340;
         Width = Math.Max(MinWidth, Width + (open ? PanelWidth : -PanelWidth));
     }
 
@@ -111,10 +111,19 @@ public partial class MainWindow : Window
         if (WindowState != WindowState.Normal) return;
         double shorter = Math.Min(Vm.Config.Width, Vm.Config.Height), longer = Math.Max(Vm.Config.Width, Vm.Config.Height);
         if (Vm.Config.Width > Vm.Config.Height) wide = !wide;
-        var extra = 52 + (_panelShown ? PanelWidth : 0);
+        var extra = RailWidth + (_panelShown ? PanelWidth : 0);
         var room = Screens.ScreenFromWindow(this) is { } s ? new Size(s.WorkingArea.Width / s.Scaling, s.WorkingArea.Height / s.Scaling) * 0.94 : new Size(1366, 768);
         var size = wide ? Math.Min(1240, Math.Min(room.Width - extra, room.Height * longer / shorter)) : Math.Min(780, room.Height);
         (Width, Height) = wide ? (extra + size, size * shorter / longer) : (extra + size * shorter / longer, size);
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property != WindowStateProperty || Stage is null) return;
+        var full = WindowState == WindowState.FullScreen;
+        Stage.CornerRadius = new(full ? 0 : 28);
+        Root.Background = full ? Avalonia.Media.Brushes.Black : null;
     }
 
     void ToggleFullScreen() => WindowState = WindowState == WindowState.FullScreen ? WindowState.Normal : WindowState.FullScreen;

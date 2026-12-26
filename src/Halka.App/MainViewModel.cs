@@ -19,6 +19,7 @@ public partial class DeviceRow(string name, string kind, bool running, bool isOr
     public string Name => name;
     public string Kind => kind;
     public bool Running => running;
+    public Avalonia.Media.Imaging.Bitmap Photo => Photos.For(name, 96);
     public bool Stopped => !running;
     public bool CanDelete => !running && !isOriginal;
     [ObservableProperty] private bool _confirming;
@@ -66,7 +67,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     void OnFleetChanged() => Dispatcher.UIThread.Post(() => { RefreshDevices(); RefreshMacros(); OnPropertyChanged(nameof(Sync)); });
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(Facts), nameof(RamGb), nameof(Watchdog), nameof(QuickBoot))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Facts), nameof(Headline), nameof(RamGb), nameof(Watchdog), nameof(QuickBoot))]
     private HalkaConfig _config;
 
     [ObservableProperty]
@@ -88,7 +89,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public IBrush StatusBrush => new SolidColorBrush(Color.Parse(Phase switch
     {
-        Phase.Running => "#5FD6A4", Phase.Booting or Phase.Stopping => "#F2B632", _ => "#CFE0D8",
+        Phase.Running => "#4CC38A", Phase.Booting or Phase.Stopping => "#F0A33C", _ => "#E9EAEC",
     }));
 
     public Strings L { get; } = new();
@@ -101,7 +102,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public string WeightText => string.Create(CultureInfo.InvariantCulture, $"{MemoryBytes / 1073741824.0:0.0} / {PcMemoryBytes / 1073741824.0:0} GB");
     public double WeightPercent => 100.0 * MemoryBytes / PcMemoryBytes;
     public string RamGb => string.Create(CultureInfo.InvariantCulture, $"{Config.RamMb / 1024.0:0.#} GB");
-    public string Facts => AndroidImage.TitleOf(Config.Image!) + $"\n{RamGb} RAM  ·  {Config.Cores} {L["coresUnit"]}";
+    public string Headline => AndroidImage.AndroidOf(Config.Image!) is { } a ? $"Android {a}" : "Android";
+    public string Facts => (AndroidImage.TypeOf(Config.Image!) switch { "play" => "with Google Play\n", "google" => "with Google services\n", _ => "" }) + $"{RamGb} memory, {Config.Cores} {L["coresUnit"]}";
+    public Avalonia.Media.Imaging.Bitmap Photo => Photos.For(DeviceName, 720);
+    /// <summary>The original phone needs no label; clones show their name.</summary>
+    public string Label => DeviceName == HalkaPaths.DefaultDevice ? "halka" : DeviceName;
 
     // ---- notices ----
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasNotice))] private string? _notice;

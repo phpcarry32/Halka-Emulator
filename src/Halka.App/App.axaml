@@ -6,25 +6,22 @@
         <ResourceInclude Source="avares://HalkaEmulator/Assets/Icons.axaml" />
       </ResourceDictionary.MergedDictionaries>
       <FontFamily x:Key="Ui">avares://HalkaEmulator/Assets/Fonts#Hind Siliguri</FontFamily>
-      <SolidColorBrush x:Key="Shell" Color="#F4F6F2" />
-      <SolidColorBrush x:Key="Line" Color="#D9DFD8" />
-      <SolidColorBrush x:Key="Hover" Color="#E6EBE4" />
-      <SolidColorBrush x:Key="Ink" Color="#14211C" />
-      <SolidColorBrush x:Key="Muted" Color="#56645D" />
-      <SolidColorBrush x:Key="Leaf" Color="#0B6B4D" />
-      <SolidColorBrush x:Key="LeafDark" Color="#08533C" />
-      <SolidColorBrush x:Key="Deep" Color="#0E2A21" />
-      <SolidColorBrush x:Key="Rail" Color="#0A211A" />
-      <SolidColorBrush x:Key="RailHover" Color="#1B4135" />
-      <SolidColorBrush x:Key="Mist" Color="#A9C4B8" />
-      <SolidColorBrush x:Key="Sun" Color="#F2B632" />
-      <SolidColorBrush x:Key="Alert" Color="#B93A20" />
+      <SolidColorBrush x:Key="Shell" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Line" Color="#E3E3E6" />
+      <SolidColorBrush x:Key="Hover" Color="#F1F1F3" />
+      <SolidColorBrush x:Key="Ink" Color="#1B1C20" />
+      <SolidColorBrush x:Key="Muted" Color="#64666D" />
+      <SolidColorBrush x:Key="Accent" Color="#D9502E" />
+      <SolidColorBrush x:Key="Live" Color="#2A9D66" />
+      <SolidColorBrush x:Key="Rail" Color="#1B1C20" />
+      <SolidColorBrush x:Key="RailHover" Color="#34363C" />
+      <SolidColorBrush x:Key="Alert" Color="#B9321A" />
     </ResourceDictionary>
   </Application.Resources>
   <Application.Styles>
     <FluentTheme>
       <FluentTheme.Palettes>
-        <ColorPaletteResources x:Key="Light" Accent="#0B6B4D" RegionColor="#F4F6F2" />
+        <ColorPaletteResources x:Key="Light" Accent="#D9502E" RegionColor="#FFFFFF" />
       </FluentTheme.Palettes>
     </FluentTheme>
     <StyleInclude Source="avares://HalkaEmulator/Theme.axaml" />

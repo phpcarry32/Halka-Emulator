@@ -32,6 +32,8 @@ public class UiTests
                 vm.Cores = vm.CoreChoices.First(c => c.Value == "4");
                 var w = new MainWindow { DataContext = vm };
                 w.SetRenderScaling(2);
+                // The window itself is transparent; a plain desktop colour behind it makes the kept pictures honest.
+                w.Background = Avalonia.Media.Brush.Parse("#D5D9DF");
                 w.Show();
                 arrange(vm, w);
                 Dispatcher.UIThread.RunJobs();
@@ -125,5 +127,5 @@ public class UiTests
         vm.Phase = Phase.Running;
         w.Show(new Frame(72, 128, Enumerable.Repeat((byte)120, 72 * 128 * 4).ToArray()));
         vm.Rotation = 1;
-    }, (_, w) => Assert.InRange((w.Width - 52) / w.Height, 2.2, 2.25));
+    }, (_, w) => Assert.InRange((w.Width - 60) / w.Height, 2.2, 2.25));
 }
