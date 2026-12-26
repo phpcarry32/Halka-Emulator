@@ -394,6 +394,14 @@ public sealed class EmulatorHost(HalkaPaths paths)
     }
 
     /// <summary>Resident memory of this device's engine process.</summary>
+    /// <summary>The engine starts with a little less priority than the programs in use. The phone that is in use itself gets as much as they do.</summary>
+    public void Prefer(bool inUse)
+    {
+        if (!OperatingSystem.IsWindows() || Current() is not { } r || Discovery.Find(paths, r.GrpcPort) is not { } d) return;
+        try { using var p = Process.GetProcessById(d.Pid); p.PriorityClass = inUse ? ProcessPriorityClass.Normal : ProcessPriorityClass.BelowNormal; }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or Win32Exception) { }
+    }
+
     public long MemoryBytes()
     {
         if (Current() is not { } r || Discovery.Find(paths, r.GrpcPort) is not { } d) return 0;

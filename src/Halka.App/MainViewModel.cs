@@ -250,6 +250,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         else if (IsLive) await ShutDownAsync();
     });
 
+    public void InUse(bool inUse) => _ = Task.Run(() => _host.Prefer(inUse));
+
     public async Task ShutDownAsync()
     {
         if (!IsLive) return;

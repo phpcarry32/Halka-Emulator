@@ -8,7 +8,7 @@ using Environment = System.Environment;
 
 namespace Halka.Core;
 
-public sealed record Frame(int Width, int Height, byte[] Rgba);
+public sealed record Frame(int Width, int Height, ReadOnlyMemory<byte> Rgba);
 
 /// <summary>Live screen and input over the emulator's local gRPC endpoint.</summary>
 public sealed class ScreenClient : IDisposable
@@ -19,7 +19,12 @@ public sealed class ScreenClient : IDisposable
 
     public ScreenClient(int port, string? token)
     {
-        _channel = GrpcChannel.ForAddress($"http://127.0.0.1:{port}", new GrpcChannelOptions { MaxReceiveMessageSize = 64 << 20 });
+        _channel = GrpcChannel.ForAddress($"http://127.0.0.1:{port}", new GrpcChannelOptions
+        {
+            MaxReceiveMessageSize = 64 << 20,
+            // A picture is megabytes; the usual window of 64 KB makes the engine stop and wait many times for each one.
+            HttpHandler = new SocketsHttpHandler { InitialHttp2StreamWindowSize = 8 << 20, EnableMultipleHttp2Connections = true },
+        });
         _client = new(_channel);
         if (!string.IsNullOrEmpty(token)) _auth.Add("authorization", "Bearer " + token);
     }
@@ -118,7 +123,7 @@ public sealed class ScreenClient : IDisposable
     public static TimeSpan LookAgainAfter(bool alone, long quiet) => TimeSpan.FromMilliseconds(
         alone ? quiet < 3000 ? 25 : 200 : quiet < 3000 ? 350 : 1000);
 
-    static bool Same(Frame a, Frame? b) => b is not null && a.Width == b.Width && a.Height == b.Height && a.Rgba.AsSpan().SequenceEqual(b.Rgba);
+    static bool Same(Frame a, Frame? b) => b is not null && a.Width == b.Width && a.Height == b.Height && a.Rgba.Span.SequenceEqual(b.Rgba.Span);
 
     /// <summary>A real picture is opaque, even a black one. Only memory that was never written is transparent.</summary>
     public static bool NeverWritten(ReadOnlySpan<byte> rgba) => rgba.IndexOfAnyExcept((byte)0) < 0;
@@ -140,7 +145,7 @@ public sealed class ScreenClient : IDisposable
                 void Count(Image img)
                 {
                     came++;
-                    if (memory.Read(img) is not { } f || NeverWritten(f.Rgba) || Same(f, last)) return;
+                    if (memory.Read(img) is not { } f || NeverWritten(f.Rgba.Span) || Same(f, last)) return;
                     fresh++;
                     last = f;
                 }
@@ -180,7 +185,7 @@ public sealed class ScreenClient : IDisposable
             await foreach (var img in call.ResponseStream.ReadAllAsync(ct))
             {
                 if (memory.Read(img) is not { } f) continue;
-                if (shared && NeverWritten(f.Rgba)) { if (++empty >= 3) break; continue; }
+                if (shared && NeverWritten(f.Rgba.Span)) { if (++empty >= 3) break; continue; }
                 empty = 0;
                 yield return f;
             }
@@ -213,7 +218,7 @@ public sealed class ScreenClient : IDisposable
         public static Frame? Inside(Image img)
         {
             int w = (int)img.Format.Width, h = (int)img.Format.Height;
-            return w * h > 0 && img.Image_.Length >= w * h * 4 ? new Frame(w, h, img.Image_.Span[..(w * h * 4)].ToArray()) : null;
+            return w * h > 0 && img.Image_.Length >= w * h * 4 ? new Frame(w, h, img.Image_.Memory[..(w * h * 4)]) : null;
         }
 
         public ImageFormat Format(bool shared)
@@ -229,9 +234,10 @@ public sealed class ScreenClient : IDisposable
             int w = (int)img.Format.Width, h = (int)img.Format.Height;
             var bytes = (long)w * h * 4;
             if (bytes == 0 || bytes > _size) return null;
+            // A picture in the message is used where it lies; copying it again would only heat the PC.
+            if (img.Image_.Length >= bytes) return new Frame(w, h, img.Image_.Memory[..(int)bytes]);
             var rgba = new byte[bytes];
-            if (img.Image_.Length >= bytes) img.Image_.Span[..(int)bytes].CopyTo(rgba);
-            else _view.ReadArray(0, rgba, 0, rgba.Length);
+            _view.ReadArray(0, rgba, 0, rgba.Length);
             return new Frame(w, h, rgba);
         }
 

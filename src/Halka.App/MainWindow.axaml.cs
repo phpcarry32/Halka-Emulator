@@ -71,9 +71,14 @@ public partial class MainWindow : Window
         DataContextChanged += (_, _) => Hook();
         Stage.SizeChanged += (_, _) => CheckStreamSize();
         Opened += (_, _) => FitScreen();
+        // The phone in use gets the PC's full attention; one in the background makes room for the other programs.
+        Activated += (_, _) => GiveWay();
+        Deactivated += (_, _) => GiveWay();
         _settle.Tick += (_, _) => { if (!MouseIsDown()) { _settle.Stop(); Settle(); } };
         SizeChanged += (_, _) => { ShapeStage(); _settle.Stop(); _settle.Start(); };
     }
+
+    void GiveWay() { if (DataContext is MainViewModel { IsRunning: true } vm) vm.InUse(IsActive); }
 
     void Hook()
     {
@@ -87,7 +92,7 @@ public partial class MainWindow : Window
             // The panel grows the window instead of squeezing the phone screen.
             if (e.PropertyName == nameof(MainViewModel.PanelOpen)) FitPanel(vm.PanelOpen);
             if (e.PropertyName == nameof(MainViewModel.Rotation)) Turn(vm.Rotation);
-            if (e.PropertyName == nameof(MainViewModel.IsRunning) && vm.IsRunning) { FitScreen(); _ = WarnIfBlackAsync(); }
+            if (e.PropertyName == nameof(MainViewModel.IsRunning) && vm.IsRunning) { GiveWay(); FitScreen(); _ = WarnIfBlackAsync(); }
         };
     }
 
@@ -304,13 +309,15 @@ public partial class MainWindow : Window
     {
         if (_bitmap is null || _bitmap.PixelSize.Width != f.Width || _bitmap.PixelSize.Height != f.Height)
             Screen.Source = _bitmap = new(new PixelSize(f.Width, f.Height), new Vector(96, 96), PixelFormat.Rgba8888, AlphaFormat.Opaque);
+        var rgba = f.Rgba.Span;
+        if (!MemoryMarshal.TryGetArray(f.Rgba, out var pixels)) pixels = new(f.Rgba.ToArray());
         using (var fb = _bitmap.Lock())
             for (var y = 0; y < f.Height; y++)
-                Marshal.Copy(f.Rgba, y * f.Width * 4, fb.Address + y * fb.RowBytes, f.Width * 4);
+                Marshal.Copy(pixels.Array!, pixels.Offset + y * f.Width * 4, fb.Address + y * fb.RowBytes, f.Width * 4);
         Screen.InvalidateVisual();
         if (_sawPicture) return;
-        for (var i = 0; i < f.Rgba.Length; i += 4 * 97)
-            if (f.Rgba[i] + f.Rgba[i + 1] + f.Rgba[i + 2] > 30) { _sawPicture = true; return; }
+        for (var i = 0; i < rgba.Length; i += 4 * 97)
+            if (rgba[i] + rgba[i + 1] + rgba[i + 2] > 30) { _sawPicture = true; return; }
     }
     bool _sawPicture;
 

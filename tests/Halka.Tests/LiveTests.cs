@@ -21,7 +21,7 @@ public class LiveTests
         {
             Assert.Equal((size.Width, size.Height), (f.Width, f.Height));
             var o = Environment.GetEnvironmentVariable("HALKA_LIVE")!;
-            if (Directory.Exists(o)) await File.WriteAllBytesAsync(Path.Combine(o, "live.rgba"), f.Rgba, cts.Token);
+            if (Directory.Exists(o)) await File.WriteAllBytesAsync(Path.Combine(o, "live.rgba"), f.Rgba.ToArray(), cts.Token);
             break;
         }
         var at = (Environment.GetEnvironmentVariable("HALKA_TAP") ?? "360,20").Split(',').Select(int.Parse).ToArray();
