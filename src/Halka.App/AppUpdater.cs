@@ -16,7 +16,10 @@ public sealed partial class AppUpdater : ObservableObject
     UpdateManager? _manager;
     UpdateInfo? _update;
 
-    public string Version { get; } = "Halka " + (typeof(AppUpdater).Assembly.GetName().Version?.ToString(3) ?? "");
+    public static string Number { get; } = typeof(AppUpdater).Assembly.GetName().Version?.ToString(3) ?? "";
+    /// <summary>False for a copy that was built from source or runs in a test.</summary>
+    public static bool IsInstalled { get { try { return Manager().IsInstalled; } catch (Exception) { return false; } } }
+    public string Version { get; } = "Halka " + Number;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasStatus))] private string _status = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanCheck), nameof(IsWaiting))] private bool _isReady;
     /// <summary>The message over the phone, also while Android runs. "Later" puts it away for a few hours.</summary>

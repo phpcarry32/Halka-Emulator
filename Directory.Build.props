@@ -7,7 +7,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <InvariantGlobalization>true</InvariantGlobalization>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <Version>0.3.13</Version>
+    <Version>0.3.14</Version>
     <Company>Halka Emulator contributors</Company>
     <Product>Halka Emulator</Product>
   </PropertyGroup>

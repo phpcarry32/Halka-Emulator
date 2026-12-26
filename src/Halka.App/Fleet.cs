@@ -9,6 +9,7 @@ public sealed class Fleet(HalkaPaths home)
 
     public HalkaPaths Home => home;
     public DeviceManager Devices { get; } = new(home);
+    public UsageQuestion Usage { get; } = new(home);
     public Macros Macros { get; } = new(home);
 
     /// <summary>Raised when phones are added, removed, started or stopped.</summary>

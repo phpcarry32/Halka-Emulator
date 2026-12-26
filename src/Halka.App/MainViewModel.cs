@@ -95,6 +95,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public Strings L { get; } = new();
     public AppUpdater Updater => AppUpdater.Shared;
+    public UsageQuestion Usage => _fleet.Usage;
     public HalkaPaths Paths => _host.Paths;
 
     // ---- memory "weight" ----

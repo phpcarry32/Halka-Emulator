@@ -61,7 +61,8 @@ halka tap 360 640                 halka type "hello"
 halka screenshot                  halka record 30
 halka push photo.jpg              halka snapshot save clean
 halka route walk.gpx 5            halka macro play login 10
-halka config ram 3072             halka help
+halka config ram 3072             halka usage off
+halka help
 ```
 
 Everything in the window can be done here, and more: `halka shell`, `halka adb` and `halka console` give direct access
@@ -77,6 +78,13 @@ to Android and the engine. `halka help` lists every command.
 - Google decides about Google accounts. It may still ask for a phone number or refuse a sign-in, and Halka does not hide that it is an emulator.
 - Apps built only for ARM phones may not run.
 - No emulator can promise never to hang. Halka detects it and restarts the device instead.
+
+## Counting
+
+Halka asks once whether it may be counted. Until you say yes, nothing is sent. After a yes, the app window sends one message a day to
+[Aptabase](https://aptabase.com) with the version of Halka, Windows 10 or 11, and the version of Android. Aptabase works out the country from your
+address. There is no name, no account, no number that stays the same from day to day, and nothing from inside Android. Change it in Settings or with
+`halka usage off`. All of it is in [`UsageCount.cs`](src/Halka.Core/UsageCount.cs).
 
 ## Where things are kept
 

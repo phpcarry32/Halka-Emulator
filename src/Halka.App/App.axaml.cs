@@ -20,6 +20,7 @@ public partial class App : Application
             new Tray(fleet, AppUpdater.Shared).Show(this);
             OnlyOne.WhenCalled(fleet.ShowAll);
             _ = AppUpdater.Shared.RunAsync();
+            _ = fleet.Usage.RunAsync();
         }
         base.OnFrameworkInitializationCompleted();
     }

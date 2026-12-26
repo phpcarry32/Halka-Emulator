@@ -88,6 +88,7 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
 
         Halka itself
         halka config [name] [value]         ram, cores, gpu, width, height, density, watchdog, quickboot
+        halka usage [on|off]                Whether the app window counts this Halka once a day
         halka update                        Update the Android engine to Google's newest stable
         halka update app                    Update Halka itself
         halka version
@@ -215,6 +216,11 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
                 output.WriteLine("Recording ...");
                 output.WriteLine("Saved: " + await _host.RecordAsync(Whole(a[0], rec), a.ElementAtOrDefault(1), ct)); return 0;
             case "config": return Config(a);
+            case "usage":
+                var count = new UsageCount(paths, new HttpClient());
+                if (a.Length > 0) count.Allow(a is ["on"] || (a is ["off"] ? false : throw Usage("usage [on|off]")));
+                output.WriteLine(count.Allowed == true ? "on: the app window sends the Halka, Windows and Android versions once a day" : "off: nothing is sent");
+                return 0;
             case "apps": return await Print(DeviceCommands.Apps(a.Contains("all")), ct, t => string.Join('\n', t.Split('\n').Select(l => l.Trim().Replace("package:", "")).Order()));
             case "open": return await Shell(DeviceCommands.Open(One(a, "open <app>")), ct);
             case "close": return await Shell(DeviceCommands.Close(One(a, "close <app>")), ct);

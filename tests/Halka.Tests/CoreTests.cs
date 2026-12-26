@@ -343,6 +343,66 @@ public class SdkTests
     }
 }
 
+public class UsageTests
+{
+    sealed class Server(string answer) : HttpMessageHandler
+    {
+        public List<(string Key, string Body)> Got { get; } = [];
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+        {
+            Got.Add((r.Headers.GetValues("App-Key").Single(), await r.Content!.ReadAsStringAsync(ct)));
+            return new(System.Net.HttpStatusCode.OK) { Content = new StringContent(answer) };
+        }
+    }
+
+    static readonly DateTimeOffset Day = new(2026, 12, 26, 12, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public async Task Nothing_is_sent_without_a_yes_and_then_once_a_day()
+    {
+        using var h = new TempHome();
+        var server = new Server("{}");
+        var u = new UsageCount(h.Paths, new HttpClient(server));
+        Assert.Null(u.Allowed);
+        Assert.False(await u.SendIfDueAsync("1.2.3", false, Day));
+        u.Allow(false);
+        Assert.False(await u.SendIfDueAsync("1.2.3", false, Day));
+        Assert.Empty(server.Got);
+        u.Allow(true);
+        Assert.True(await u.SendIfDueAsync("1.2.3", false, Day));
+        Assert.False(await u.SendIfDueAsync("1.2.3", false, Day.AddHours(3)));
+        // Off and on again on the same day must not count twice.
+        u.Allow(false); u.Allow(true);
+        Assert.False(await u.SendIfDueAsync("1.2.3", false, Day.AddHours(4)));
+        Assert.True(await u.SendIfDueAsync("1.2.3", false, Day.AddDays(1)));
+        Assert.Equal(2, server.Got.Count);
+    }
+
+    [Fact]
+    public async Task A_dropped_event_is_tried_again()
+    {
+        using var h = new TempHome();
+        var server = new Server("{\"error\":\"Events are not being recorded.\"}");
+        var u = new UsageCount(h.Paths, new HttpClient(server));
+        u.Allow(true);
+        Assert.False(await u.SendIfDueAsync("1.2.3", false, Day));
+        Assert.False(await u.SendIfDueAsync("1.2.3", false, Day));
+        Assert.Equal(2, server.Got.Count);
+    }
+
+    /// <summary>What the question promises. Adding a field here means changing the question and the README too.</summary>
+    [Fact]
+    public void Only_the_promised_facts_are_sent()
+    {
+        using var d = System.Text.Json.JsonDocument.Parse(UsageCount.Body("1.2.3", "11", "17", false, Day));
+        var r = d.RootElement;
+        Assert.Equal(["timestamp", "sessionId", "eventName", "systemProps", "props"], r.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["isDebug", "osName", "osVersion", "appVersion", "sdkVersion"], r.GetProperty("systemProps").EnumerateObject().Select(p => p.Name));
+        Assert.Equal("{\"android\":\"17\"}", r.GetProperty("props").GetRawText());
+        Assert.NotEqual(UsageCount.Body("1", "11", "17", false, Day), UsageCount.Body("1", "11", "17", false, Day));
+    }
+}
+
 public class HostTests
 {
     [Fact]
@@ -393,7 +453,7 @@ public class CliTests
         Assert.Equal(0, (await Run(h, "config", "ram", "3072")).Item1);
         Assert.Equal("3072", (await Run(h, "config", "ram")).Item2.Trim());
         Assert.Equal(3, (await Run(h, "status")).Item1);
-        Assert.Contains("0.3.13", (await Run(h, "version")).Item2);
+        Assert.Contains("0.3.14", (await Run(h, "version")).Item2);
     }
 
     [Theory]

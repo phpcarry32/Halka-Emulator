@@ -144,6 +144,19 @@ public class UiTests
         finally { vm.Updater.IsReady = vm.Updater.IsOffered = false; vm.Updater.Status = ""; }
     });
 
+    [Theory, InlineData(true), InlineData(false)]
+    public Task Counting_is_asked_once(bool update) => Render("usage", (vm, _) => { vm.Phase = Phase.Off; vm.Usage.IsAsking = true; }, (vm, w) =>
+    {
+        var ask = w.FindControl<Border>("UsageAsk")!;
+        Assert.True(ask.IsEffectivelyVisible);
+        Assert.False(vm.Usage.IsAllowed);
+        // "Yes" is not pressed here: it would really send.
+        if (update) { vm.Updater.Announce("9.9.9"); try { Assert.False(ask.IsVisible); } finally { vm.Updater.IsReady = vm.Updater.IsOffered = false; vm.Updater.Status = ""; } return; }
+        vm.Usage.NoCommand.Execute(null);
+        Assert.False(ask.IsVisible);
+        Assert.False(new UsageCount(vm.Paths, new HttpClient()).Allowed);
+    });
+
     [Fact]
     public Task Settings_panel_grows_the_window() => Render("settings", (vm, _) => { vm.Phase = Phase.Off; vm.TogglePanelCommand.Execute("settings"); },
         (_, w) => Assert.Equal(780 * 720 / 1600 + 60 + 320, w.Width) /* the phone's own shape, the rail, the panel */);

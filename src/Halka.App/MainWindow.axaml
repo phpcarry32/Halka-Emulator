@@ -115,6 +115,23 @@
             </Grid>
           </Border>
 
+          <!-- asked once, never over the setup or a new version -->
+          <Border Name="UsageAsk" Padding="16,14,14,12" CornerRadius="22" Background="{StaticResource Shell}" BoxShadow="0 6 24 0 #40000000" AutomationProperties.LiveSetting="Polite">
+            <Border.IsVisible>
+              <MultiBinding Converter="{x:Static BoolConverters.And}">
+                <Binding Path="Usage.IsAsking" /><Binding Path="!IsSetup" /><Binding Path="!Updater.IsOffered" />
+              </MultiBinding>
+            </Border.IsVisible>
+            <StackPanel Spacing="4">
+              <TextBlock Text="{Binding L[usageAsk]}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding L[usageWhat]}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap" />
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6" Margin="0,8,0,0">
+                <Button Classes="act quiet" Content="{Binding L[usageNo]}" Command="{Binding Usage.NoCommand}" />
+                <Button Classes="act quiet" Content="{Binding L[usageYes]}" Command="{Binding Usage.YesCommand}" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
           <!-- notice -->
           <Border Padding="14,8,6,8" CornerRadius="18" Background="{StaticResource Shell}" IsVisible="{Binding HasNotice}" AutomationProperties.LiveSetting="Polite">
             <Grid ColumnDefinitions="*,Auto">
@@ -362,6 +379,7 @@
                 <ComboBox ItemsSource="{Binding Gpus}" SelectedItem="{Binding Gpu}" AutomationProperties.Name="{Binding L[gpu]}" />
                 <CheckBox IsChecked="{Binding QuickBoot}" Content="{Binding L[quickboot]}" />
                 <CheckBox IsChecked="{Binding Watchdog}"><TextBlock Text="{Binding L[watchdog]}" TextWrapping="Wrap" /></CheckBox>
+                <CheckBox IsChecked="{Binding Usage.IsAllowed}" ToolTip.Tip="{Binding L[usageWhat]}"><TextBlock Text="{Binding L[usageSetting]}" TextWrapping="Wrap" /></CheckBox>
                 <Border Height="8" />
                 <TextBlock Classes="h" Text="{Binding Updater.Version}" />
                 <TextBlock Classes="note" Text="{Binding Updater.Status}" IsVisible="{Binding Updater.HasStatus}" />
