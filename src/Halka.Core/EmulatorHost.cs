@@ -99,7 +99,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
         if (!paths.HasImage(config.Image))
             throw new HalkaException($"{AndroidImage.TitleOf(config.Image ?? "")} is not installed yet. Run: halka {(paths.Device == HalkaPaths.DefaultDevice ? "" : $"-d {paths.Device} ")}setup");
         if (Current() is { } running) return running;
-        PcMemory.Require(config);
+        PcMemory.Require(config, alone: new DeviceManager(paths).Running().Count == 0);
         // Android's data grows while it runs; a full disk would damage it.
         if (new DriveInfo(paths.Home).AvailableFreeSpace < 3L << 30)
             throw new HalkaException("Less than 3 GB of disk space is free. Free some space first, so that Android's data stays safe.");
@@ -365,13 +365,15 @@ public sealed class EmulatorHost(HalkaPaths paths)
         var r = Need();
         const string remote = "/sdcard/halka-record.mp4";
         var rec = await AdbAsync(r, TimeSpan.FromSeconds(seconds + 30), ct, "shell", "screenrecord", "--time-limit", seconds.ToString(), remote);
-        // The video encoder sometimes is not ready at the first request on a busy PC.
-        if (rec.Code != 0)
+        // On a slow PC the video encoder can fail at full size, so try once more and then at half size.
+        for (var attempt = 1; rec.Code != 0 && attempt <= 2; attempt++)
         {
             await Task.Delay(2000, ct);
-            rec = await AdbAsync(r, TimeSpan.FromSeconds(seconds + 30), ct, "shell", "screenrecord", "--time-limit", seconds.ToString(), remote);
+            var c = HalkaConfig.Load(paths);
+            string[] size = attempt == 1 ? [] : ["--size", $"{c.Width / 32 * 16}x{c.Height / 32 * 16}"];
+            rec = await AdbAsync(r, TimeSpan.FromSeconds(seconds + 30), ct, ["shell", "screenrecord", "--verbose", .. size, "--time-limit", seconds.ToString(), remote]);
         }
-        if (rec.Code != 0) throw new HalkaException($"Recording failed. {rec.Text} {rec.Error}".Trim());
+        if (rec.Code != 0) throw new HalkaException($"Recording failed (code {rec.Code}). {rec.Text} {rec.Error}".Trim());
         file = OutputPath(file, "mp4");
         var pull = await AdbAsync(r, TimeSpan.FromMinutes(2), ct, "pull", remote, file);
         await AdbAsync(r, TimeSpan.FromSeconds(10), ct, "shell", "rm", remote);

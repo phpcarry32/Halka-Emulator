@@ -24,11 +24,16 @@ public static partial class PcMemory
         return line is null ? null : long.Parse(line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]) * 1024;
     }
 
-    /// <summary>Refuses a start that would push the PC into swapping, which is what makes everything freeze.</summary>
-    public static void Require(HalkaConfig c)
+    /// <summary>
+    /// What must be free before a start. Android fills its memory slowly, so a lone device may begin with less:
+    /// Windows makes room by moving idle programs aside. Further devices need all of it, or the whole PC starts to crawl.
+    /// </summary>
+    public static long Needed(HalkaConfig c, bool alone) =>
+        (c.RamMb + (alone ? -512L : 512L) + (AndroidImage.TypeOf(c.Image ?? AndroidImage.Original) == "light" ? 0 : 512)) << 20;
+
+    public static void Require(HalkaConfig c, bool alone)
     {
-        // Measured: the engine itself needs about 1 GB on top, and more with Google Play.
-        var need = (c.RamMb + (AndroidImage.TypeOf(c.Image ?? AndroidImage.Original) == "light" ? 1024L : 1536L)) << 20;
+        var need = Needed(c, alone);
         if (Free() is { } free && free < need)
             throw new HalkaException($"Only {free / 1073741824.0:0.0} GB of memory is free and this device needs about {need / 1073741824.0:0.0} GB. "
                 + "Close some programs or stop another device.");

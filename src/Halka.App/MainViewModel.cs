@@ -460,7 +460,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             // The memory check speaks up in the window that could not start; opening more would only repeat it.
             var free = PcMemory.Free();
-            if (free is not null && free < (HalkaConfig.MinRamMb + 1024L) << 20) { Say($"{d}: not enough free memory to start more devices.", true); return; }
+            if (free is not null && free < PcMemory.Needed(HalkaConfig.Load(Paths.For(d)), new DeviceManager(Paths).Running().Count == 0)) { Say($"{d}: not enough free memory to start more devices.", true); return; }
             _fleet.Open(d, start: true);
             await Task.Delay(4000);
         }

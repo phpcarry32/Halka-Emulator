@@ -27,6 +27,15 @@ public class ConfigTests
     }
 
     [Fact]
+    public void One_device_starts_on_a_pc_with_little_free_memory()
+    {
+        var c = new HalkaConfig { RamMb = 2560, Image = AndroidImage.Original };
+        Assert.Equal(2048L << 20, PcMemory.Needed(c, alone: true));
+        Assert.Equal(3072L << 20, PcMemory.Needed(c, alone: false));
+        Assert.True(PcMemory.Needed(c with { Image = "android-37.2;google_apis_playstore;x86_64" }, true) > PcMemory.Needed(c, true));
+    }
+
+    [Fact]
     public void Round_trips_and_rejects_bad_values()
     {
         using var h = new TempHome();
@@ -320,7 +329,7 @@ public class CliTests
         Assert.Equal(0, (await Run(h, "config", "ram", "3072")).Item1);
         Assert.Equal("3072", (await Run(h, "config", "ram")).Item2.Trim());
         Assert.Equal(3, (await Run(h, "status")).Item1);
-        Assert.Contains("0.2.1", (await Run(h, "version")).Item2);
+        Assert.Contains("0.2.2", (await Run(h, "version")).Item2);
     }
 
     [Theory]
