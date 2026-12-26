@@ -171,7 +171,11 @@ public class UiTests
 
     [Fact]
     public Task Settings_panel_grows_the_window() => Render("settings", (vm, _) => { vm.Phase = Phase.Off; vm.TogglePanelCommand.Execute("settings"); },
-        (_, w) => Assert.Equal(780 * 720 / 1600 + 60 + 320, w.Width) /* the phone's own shape, the rail, the panel */);
+        (vm, w) =>
+        {
+            Assert.Equal(780 * 720 / 1600 + 60 + 320, w.Width); // the phone's own shape, the rail, the panel
+            Assert.Matches(@"^Halka \d+\.\d+\.\d+$", vm.Updater.Version);
+        });
 
     [Fact]
     public Task Proxy_is_saved_from_the_panel() => Render("proxy", (vm, w) =>

@@ -16,7 +16,7 @@ public sealed partial class AppUpdater : ObservableObject
     UpdateManager? _manager;
     UpdateInfo? _update;
 
-    public static string Number { get; } = typeof(AppUpdater).Assembly.GetName().Version?.ToString(3) ?? "";
+    public static string Number => typeof(AppUpdater).Assembly.GetName().Version?.ToString(3) ?? "";
     /// <summary>False for a copy that was built from source or runs in a test.</summary>
     public static bool IsInstalled { get { try { return Manager().IsInstalled; } catch (Exception) { return false; } } }
     public string Version { get; } = "Halka " + Number;
