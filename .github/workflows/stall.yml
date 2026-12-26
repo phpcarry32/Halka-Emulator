@@ -1,0 +1,45 @@
+name: windows stall
+# Finds out why Android restarts itself on Windows.
+on:
+  push:
+    paths: [.github/workflows/stall.yml]
+permissions:
+  contents: read
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [1, 2, 3]
+        picture: [with, without]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      AVALONIA_TELEMETRY_OPTOUT: 1
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      # Many people have a space in their user name.
+      HALKA_HOME: 'C:\halka home'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: |
+          dotnet publish src/Halka.Cli -c Release -o out/cli
+          mkdir -p out/live && curl -sSfL -o out/live/app.apk https://f-droid.org/F-Droid.apk
+      - run: |
+          set +e +o pipefail
+          n=$(grep -n '^check "timezone is set"' tests/live/live.sh | cut -d: -f1)
+          head -n "$n" tests/live/live.sh > tests/live/part.sh
+          [ "${{ matrix.picture }}" = without ] && sed -i '/^.*check "live screen"/d' tests/live/part.sh
+          sed -i 's/^check "timezone is set".*/&\nsys/; s/^check "home screen is there"/sys() { echo "SYSTEM $(halka shell "pidof system_server; getprop sys.boot.reason; uptime" | tr "\\n" " ")"; }\nsys\n&/' tests/live/part.sh
+          cat >> tests/live/part.sh <<'E'
+          sleep 45; sys
+          halka shell "ls -la /data/anr; dumpsys dropbox | grep -iE 'system_server|watchdog|crash|anr'"
+          for t in system_server_watchdog system_server_crash SYSTEM_TOMBSTONE; do echo "== $t"; halka shell "dumpsys dropbox --print $t" | head -n 260; done
+          echo "== logcat"; halka shell "logcat -b all -d -v time" | grep -iE "watchdog|FATAL EXCEPTION|beginning of crash|AndroidRuntime|zygote.*exit|lmkd|lowmemorykiller|killinfo|am_wtf|Slow operation|blocked|tombstone|DEBUG +\(|signal [0-9]+" | tail -n 90 | cut -c1-240
+          E
+          bash tests/live/part.sh out/cli out/live 14 light
