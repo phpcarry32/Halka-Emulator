@@ -47,6 +47,21 @@ jobs:
           # An app that came through a browser carries this mark. What does macOS say then?
           cp -R "$app" /tmp/q.app; xattr -w com.apple.quarantine "0081;0;Safari;" /tmp/q.app; spctl -a -vv /tmp/q.app
           true
+      - name: Update itself
+        if: ${{ !cancelled() }}
+        run: |
+          app="/Applications/Halka Emulator.app"; ls -ld "$app" "$app/Contents/MacOS/HalkaEmulator"
+          # As GitHub would offer it: a newer build in another place. The real one stays for the next steps.
+          cp -R dist/mac dist/keep; ./build-mac.sh 99.0.0 > /dev/null
+          export HALKA_UPDATE_SOURCE="$PWD/dist/mac"
+          "$app/Contents/MacOS/halka" update app
+          for i in $(seq 45); do sleep 2; now=$("$app/Contents/MacOS/halka" version 2> /dev/null | head -1 || true); [ "$now" = "halka 99.0.0" ] && break; done
+          echo "Now: $now"
+          if [ "$now" != "halka 99.0.0" ]; then
+            find ~/Library/Logs ~/Library/Caches /tmp -iname "*velopack*" 2> /dev/null | head; tail -n 40 ~/Library/Logs/velopack*.log /tmp/velopack*.log 2> /dev/null; ps aux | grep -i "osascript\|UpdateMac" | head; exit 1
+          fi
+          codesign --verify --deep --strict "$app" && echo "The signature is still whole."
+          rm -rf dist/mac; mv dist/keep dist/mac
       # GitHub's Macs with an Apple chip are virtual and have no hardware help for Android, so there it can only be tried
       # the slow way. This does not decide over red or green.
       - name: ARM Android without hardware help
