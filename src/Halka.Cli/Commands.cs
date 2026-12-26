@@ -269,7 +269,9 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
             case "push":
                 if (a.Length is 0 or > 2) throw Usage("push <file> [device folder]");
                 if (!File.Exists(a[0]) && !Directory.Exists(a[0])) throw new HalkaException($"File not found: {a[0]}");
-                return await _host.AttachAdbAsync(["push", Path.GetFullPath(a[0]), a.ElementAtOrDefault(1) ?? "/sdcard/Download/"], ct);
+                var pushed = await _host.AttachAdbAsync(["push", Path.GetFullPath(a[0]), a.ElementAtOrDefault(1) ?? "/sdcard/Download/"], ct);
+                await _host.FlushAsync(ct);
+                return pushed;
             case "pull":
                 if (a.Length is 0 or > 2) throw Usage("pull <device file> [folder]");
                 return await _host.AttachAdbAsync(["pull", a[0], Path.GetFullPath(a.ElementAtOrDefault(1) ?? ".")], ct);

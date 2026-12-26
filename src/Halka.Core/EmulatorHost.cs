@@ -144,6 +144,8 @@ public sealed class EmulatorHost(HalkaPaths paths)
     }
 
     /// <summary>Makes Android write new files to its disk at once instead of some time later.</summary>
+    public Task FlushAsync(CancellationToken ct = default) => Current() is { } r ? FlushAsync(r, ct) : Task.CompletedTask;
+
     async Task FlushAsync(RunInfo r, CancellationToken ct)
     {
         try { await AdbAsync(r, TimeSpan.FromSeconds(60), ct, "shell", "sync"); }
