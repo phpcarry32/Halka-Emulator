@@ -212,6 +212,34 @@ public class DeviceCommandTests
     }
 }
 
+public class TimeZoneTests
+{
+    /// <summary>Runs the real command against a pretend Android whose first request gets lost.</summary>
+    [Fact]
+    public void A_lost_request_is_repeated()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var h = new TempHome();
+        void Tool(string name, string text)
+        {
+            var f = Path.Combine(h.Paths.Home, name);
+            File.WriteAllText(f, "#!/bin/sh\n" + text);
+            File.SetUnixFileMode(f, (UnixFileMode)0b111_101_101);
+        }
+        Directory.CreateDirectory(h.Paths.Home);
+        Tool("cmd", "echo x >> \"$Z/asked\"; [ $(wc -l < \"$Z/asked\") -ge 2 ] && echo $3 > \"$Z/zone\"");
+        Tool("getprop", "cat \"$Z/zone\" 2> /dev/null");
+        Tool("sleep", "exec /bin/sleep 0.01");
+        var info = new System.Diagnostics.ProcessStartInfo("/bin/sh", ["-c", DeviceCommands.TimeZone("Asia/Dhaka")]);
+        info.Environment["Z"] = h.Paths.Home;
+        info.Environment["PATH"] = h.Paths.Home + ":" + Environment.GetEnvironmentVariable("PATH");
+        using var p = System.Diagnostics.Process.Start(info)!;
+        Assert.True(p.WaitForExit(20000));
+        Assert.Equal(0, p.ExitCode);
+        Assert.Equal(2, File.ReadAllLines(Path.Combine(h.Paths.Home, "asked")).Length);
+    }
+}
+
 public class WatchdogTests
 {
     static readonly DateTimeOffset T0 = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
