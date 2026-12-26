@@ -16,3 +16,10 @@ vpk pack --packId HalkaEmulator --packTitle "Halka Emulator" --packAuthors "phpc
   --packVersion "$VERSION" --packDir "dist/mac-app-$ARCH" --mainExe HalkaEmulator --bundleId io.github.phpcarry32.halka \
   --icon src/Halka.App/Assets/halka.icns --signAppIdentity "${SIGN:--}" \
   --outputDir dist/mac --runtime "osx-$ARCH" --channel "osx-$ARCH"
+# For the person who opens it, not for the whole Mac: that needs no password, and Halka can replace itself later.
+pkg="$PWD/dist/mac/HalkaEmulator-osx-$ARCH-Setup.pkg"
+work="$(mktemp -d)"
+pkgutil --expand "$pkg" "$work/pkg"
+grep -q 'enable_localSystem="true"' "$work/pkg/Distribution"
+sed -i '' 's/enable_localSystem="true"/enable_localSystem="false"/' "$work/pkg/Distribution"
+rm "$pkg"; pkgutil --flatten "$work/pkg" "$pkg"; rm -rf "$work"

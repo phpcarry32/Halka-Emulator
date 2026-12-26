@@ -75,7 +75,8 @@ phones side by side, and automating Android from the command line.
 1. Download the installer for your Mac: [Apple chip (M1 and later)](https://github.com/phpcarry32/Halka-Emulator/releases/latest/download/HalkaEmulator-osx-arm64-Setup.pkg) or [Intel](https://github.com/phpcarry32/Halka-Emulator/releases/latest/download/HalkaEmulator-osx-x64-Setup.pkg).
    The Apple menu, **About This Mac**, shows which one you have.
 2. Open it. macOS will refuse at first, because Halka is not registered with Apple (that costs a yearly fee). Go to **System Settings, Privacy & Security**,
-   scroll down and choose **Open Anyway**. The same can happen once more when you first open Halka.
+   scroll down and choose **Open Anyway**. The same can happen once more when you first open Halka. It needs no password and goes into the
+   Applications folder in your home folder.
 3. Continue as on Windows: accept the license, choose an Android version, press **Start**. New Terminal windows know the `halka` command.
 
 New versions arrive inside Halka itself.

@@ -34,8 +34,8 @@ jobs:
         run: |
           set +e
           pkgutil --check-signature dist/mac/*.pkg
-          sudo installer -pkg dist/mac/*-Setup.pkg -target /
-          app=$(ls -d "/Applications/"*alka*.app "$HOME/Applications/"*alka*.app 2> /dev/null | head -1); echo "App: $app"; ls "$app/Contents/MacOS" | head -5
+          installer -pkg dist/mac/*-Setup.pkg -target CurrentUserHomeDirectory || exit 1
+          app="$HOME/Applications/Halka Emulator.app"; echo "App: $app"; ls "$app/Contents/MacOS" | head -5
           codesign -dv --verbose=2 "$app" 2>&1 | head; codesign --verify --deep --strict "$app" && echo "The signature is whole."
           "$app/Contents/MacOS/halka" version || exit 1
           open "$app"; sleep 15
@@ -50,7 +50,7 @@ jobs:
       - name: Update itself
         if: ${{ !cancelled() }}
         run: |
-          app="/Applications/Halka Emulator.app"; ls -ld "$app" "$app/Contents/MacOS/HalkaEmulator"
+          app="$HOME/Applications/Halka Emulator.app"; ls -ld "$app" "$app/Contents/MacOS/HalkaEmulator"
           # As GitHub would offer it: a newer build in another place. The real one stays for the next steps.
           cp -R dist/mac dist/keep; ./build-mac.sh 99.0.0 > /dev/null
           export HALKA_UPDATE_SOURCE="$PWD/dist/mac"
