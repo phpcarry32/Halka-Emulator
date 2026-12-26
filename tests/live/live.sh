@@ -65,7 +65,9 @@ check volume "" halka volume 40
 check timezone "" halka timezone Asia/Dhaka
 check "timezone is set" "Asia/Dhaka" halka shell "getprop persist.sys.timezone"
 "$python" "$(dirname "$0")/proxy.py" "$out/net.log" & net=$!
-sleep 5
+# On a busy machine Python can take long to begin; without it the next checks would blame Halka.
+for i in $(seq 60); do "$python" -c 'import socket; socket.create_connection(("127.0.0.1", 8100), 2)' 2> /dev/null && break; sleep 1; done
+echo "The pretend proxy answered after $i tries."
 LIMIT=90 check "proxy sets the zone" "203.0.113.7, Tokyo, Japan, Asia/Tokyo" env HALKA_IP_LOOKUP=http://10.0.2.2:8101/ip halka proxy 127.0.0.1:8100:me:secret
 check "zone follows the proxy" "Asia/Tokyo" halka shell "getprop persist.sys.timezone"
 if halka shell "pm path com.android.chrome" 2> /dev/null | grep -q package; then
