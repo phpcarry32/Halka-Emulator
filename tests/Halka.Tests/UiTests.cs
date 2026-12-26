@@ -18,7 +18,7 @@ public class UiTests
 {
     static readonly HeadlessUnitTestSession Session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
 
-    static Task Render(string name, Action<MainViewModel, MainWindow> arrange, Action<MainViewModel, MainWindow>? check = null,
+    internal static Task Render(string name, Action<MainViewModel, MainWindow> arrange, Action<MainViewModel, MainWindow>? check = null,
         Action<DeviceManager>? prepare = null) =>
         Session.Dispatch(() =>
         {
@@ -255,8 +255,8 @@ public class UiTests
         w.Show(new Frame(72, 128, px));
     });
 
-    static readonly AndroidImage Play = new(AndroidImage.Recommended, new(SdkPart.SystemImage, "8", "https://dl.google.com/x.zip", 2_466_342_817, "aa", AndroidImage.Recommended), "0");
-    static readonly AndroidImage Older = new("android-34;default;x86_64", new(SdkPart.SystemImage, "4", "https://dl.google.com/y.zip", 720_747_116, "bb", "android-34;default;x86_64"), "0");
+    internal static readonly AndroidImage Play = new(AndroidImage.Recommended, new(SdkPart.SystemImage, "8", "https://dl.google.com/x.zip", 2_466_342_817, "aa", AndroidImage.Recommended), "0");
+    internal static readonly AndroidImage Older = new("android-34;default;x86_64", new(SdkPart.SystemImage, "4", "https://dl.google.com/y.zip", 720_747_116, "bb", "android-34;default;x86_64"), "0");
 
     [Fact]
     public Task Devices_panel_lists_clones() => Render("devices", (vm, _) => { vm.Phase = Phase.Off; vm.SetImages([Play, Older]); vm.TogglePanelCommand.Execute("devices"); },

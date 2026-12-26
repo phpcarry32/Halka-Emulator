@@ -1,27 +1,86 @@
-<img src="docs/logo.svg" width="96" alt="Halka logo: a white feather on a sunset">
+<div align="center">
 
-# Halka Emulator
+<img src="docs/logo.svg" width="96" alt="Halka Emulator logo: a white feather on a sunset">
 
-A light, open-source Android emulator for Windows, with a borderless window and full control from the terminal.
-Halka is a small front end for Google's official Android Emulator engine.
+# Halka Emulator: open-source Android emulator for Windows
 
-![Design preview; Android is not running in this picture](docs/design-preview.png)
+**Run Android 5 to Android 17 on Windows 10 and 11. Google Play, many phones at once, no ads, and every function in the terminal too.**
+
+[![Latest version](https://img.shields.io/github/v/release/phpcarry32/Halka-Emulator?label=version)](https://github.com/phpcarry32/Halka-Emulator/releases/latest)
+[![Build](https://github.com/phpcarry32/Halka-Emulator/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/phpcarry32/Halka-Emulator/actions/workflows/build.yml)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
+
+### [Download for Windows](https://github.com/phpcarry32/Halka-Emulator/releases/latest/download/HalkaEmulator-win-Setup.exe)
+
+[All downloads](https://github.com/phpcarry32/Halka-Emulator/releases/latest) · [Features](#features) · [Install](#install) · [Terminal commands](#terminal-commands) · [FAQ](#faq)
+
+<img src="docs/android-17-emulator-windows.jpg" width="900" alt="Halka Emulator running Android 17 on Windows: an incoming test call, the Devices panel with cloned phones, and the tools for recording and macros">
+
+</div>
+
+Halka Emulator is a free, open-source Android emulator for Windows PCs. It runs Google's official Android system images on Google's own
+Android Emulator engine, in a small borderless window, and you do not need Android Studio. It is made for trying apps, running several Android
+phones side by side, and automating Android from the command line.
 
 > **Status: early.** Every change is tried automatically on real Android 14 (Windows and Linux) and Android 17 (Linux) in slow virtual machines
 > without a graphics card. Speed and games on a real PC have not been measured yet.
 
+## Features
+
+| | |
+| --- | --- |
+| **Any Android version** | Every version Google publishes for PCs, from Android 5 to Android 17 and the betas |
+| **Google Play** | Play Store, Gmail and Google sign-in, or a smaller Android without Google |
+| **Many phones at once** | Clone a phone with its apps and data, run several together, and repeat your touches on all of them |
+| **Simulated SIM** | Receive test SMS and calls, set the signal, and choose 5G, 4G, 3G or slower |
+| **Proxy** | HTTP proxy with a login for each phone. The time zone follows the proxy, and WebRTC in Chrome stays behind it |
+| **Location and sensors** | GPS position, GPX routes, battery level, fingerprint, rotation |
+| **Install and share files** | APK, APKS, XAPK and APKM files, and files copied to the phone |
+| **Keyboard mapping and macros** | Put keys on spots of the screen, or record touches and play them again |
+| **Screenshots and video** | One button, saved in your Pictures folder |
+| **Quick start and snapshots** | The phone comes back as you left it, and you can save and return to any state |
+| **Watchdog** | If Android stops answering, Halka restarts it |
+| **Full terminal control** | Everything in the window is also a `halka` command, for scripts and test automation |
+| **No ads, no account** | Open source under Apache 2.0. Nothing about you is sent unless you agree to be [counted](#counting) |
+
+## Screenshots
+
+<table>
+<tr>
+<td align="center"><img src="docs/android-emulator-multiple-devices.jpg" alt="Devices panel of Halka Emulator: clone, start and delete several Android phones on one PC"><br><b>Many phones.</b> Clone one, or start them all</td>
+<td align="center"><img src="docs/android-emulator-sms-proxy.jpg" alt="SIM and network panel of Halka Emulator: send a test SMS, make a test call, set the network speed and a proxy"><br><b>SIM and network.</b> Test SMS, calls, 5G and proxy</td>
+</tr>
+<tr>
+<td align="center"><img src="docs/android-emulator-keyboard-macros.jpg" alt="Tools panel of Halka Emulator: record the screen, rotate, map keyboard keys and record macros"><br><b>Tools.</b> Recording, keyboard mapping, macros</td>
+<td align="center"><img src="docs/android-emulator-settings.jpg" alt="Settings panel of Halka Emulator next to the Android settings: RAM, processor cores and graphics"><br><b>Settings.</b> RAM, cores and graphics</td>
+</tr>
+</table>
+
+<sub>Halka's window, showing screens captured from Android 17 with Google Play running in Halka.</sub>
+
 ## Install
 
-1. Run `HalkaEmulator-win-Setup.exe`. It needs no administrator rights and adds `halka` to your terminal.
-   The installer is not code-signed yet, so Windows SmartScreen may show a warning.
+1. [Download `HalkaEmulator-win-Setup.exe`](https://github.com/phpcarry32/Halka-Emulator/releases/latest/download/HalkaEmulator-win-Setup.exe) and open it. It needs no administrator rights and adds `halka` to your terminal.
+   The installer is not code-signed yet, so Windows SmartScreen may show a warning: choose **More info**, then **Run anyway**.
 2. Open Halka Emulator, read and accept Google's Android SDK license, choose an Android version, and let it download that and the engine
    (about 3 GB for Android 17 with Google Play, about 1.6 GB without Google).
 3. Press **Start**.
 
-Halka is for Windows only. You need 64-bit Windows 10 or 11, 8 GB RAM or more, about 15 GB of free disk space, and virtualization turned on.
+New versions arrive inside Halka itself.
+
+### System requirements
+
+| | |
+| --- | --- |
+| Windows | 64-bit Windows 10 or 11 |
+| RAM | 8 GB or more |
+| Free disk space | About 15 GB, better on an SSD |
+| Processor | Virtualization turned on in the BIOS |
+
 `halka doctor` checks these for you.
 
-## Choose your Android
+## Choose your Android version
 
 Halka offers every version that Google publishes for PCs, from Android 5 to the newest one and its betas.
 New devices use Android 17 with Google Play, so Play Store and Gmail sign-in are there.
@@ -35,7 +94,7 @@ halka images install 16           halka images remove "android-36;default;x86_64
 `--type` is `play` (Play Store), `google` (Google services only) or `light` (no Google, smallest).
 Each device keeps the version it was made with. Very old versions may not know some of the commands below.
 
-## Many devices
+## Run many Android phones at once
 
 ```
 halka clone halka                 halka clone halka --count 5
@@ -46,7 +105,7 @@ halka -d halka-2 install app.apk  halka -d all sms 01700000000 "Hello"
 You can create as many as your disk holds. Each running device took 3.5 GB (light) to 4.7 GB (Google Play) of RAM in our tests, which sets how many can
 run together; the engine allows 64 at most. In the window, **Devices** does the same, and can repeat your touches on all open devices.
 
-## Terminal
+## Terminal commands
 
 ```
 halka setup | doctor | start [--watch] | stop | status | update
@@ -78,6 +137,38 @@ to Android and the engine. `halka help` lists every command.
 - Google decides about Google accounts. It may still ask for a phone number or refuse a sign-in, and Halka does not hide that it is an emulator.
 - Apps built only for ARM phones may not run.
 - No emulator can promise never to hang. Halka detects it and restarts the device instead.
+
+## FAQ
+
+**Is there a free, open-source Android emulator for Windows?**
+Yes. Halka Emulator is free, its code is here under the Apache 2.0 license, and it shows no ads.
+
+**Does it need Android Studio?**
+No. Halka downloads the engine and Android straight from Google by itself.
+
+**Does it have the Google Play Store?**
+Yes, choose an Android "with Google Play". Google itself decides about signing in to an account.
+
+**Can I run it on a PC with little RAM?**
+8 GB is the least. A phone without Google took about 3.5 GB in our tests and one with Google Play about 4.7 GB, so on 8 GB run one at a time.
+
+**How many Android phones can I run at the same time?**
+As many as your RAM allows, 64 at most.
+
+**Can I use a different proxy for each phone?**
+Yes, in the window or with `halka -d halka-2 proxy host:port:user:password`.
+
+**Can I control the Android emulator from the command line?**
+Yes. Install apps, tap, type, take screenshots, send test SMS and more with [`halka`](#terminal-commands). `halka adb` gives plain adb.
+
+**Which Android versions can I use?**
+Android 5 to Android 17, and the betas that Google publishes.
+
+**Is it good for games?**
+Not tested yet, and games built only for ARM phones may not run. For heavy games an emulator made for gaming is the safer choice today.
+
+**Does it work on macOS or Linux?**
+No, Halka is for Windows only.
 
 ## Found a problem?
 
@@ -120,3 +211,5 @@ To build the installer: `dotnet tool install -g vpk --version 1.2.161`, then run
 ## License
 
 [Apache-2.0](LICENSE). See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for the parts made by others.
+
+Android, Google Play and Gmail are trademarks of Google LLC. Halka Emulator is an independent project, not made or endorsed by Google.
