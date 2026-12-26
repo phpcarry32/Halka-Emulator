@@ -70,7 +70,9 @@ public partial class MainWindow : Window
         AddHandler(DragDrop.DropEvent, (_, e) => _ = Vm.TakeFilesAsync(Paths(e.DataTransfer.TryGetFiles())));
         DataContextChanged += (_, _) => Hook();
         Stage.SizeChanged += (_, _) => CheckStreamSize();
-        Opened += (_, _) => FitScreen(false);
+        Opened += (_, _) => FitScreen();
+        _settle.Tick += (_, _) => { if (!MouseIsDown()) { _settle.Stop(); Settle(); } };
+        SizeChanged += (_, _) => { ShapeStage(); _settle.Stop(); _settle.Start(); };
     }
 
     void Hook()
@@ -85,7 +87,7 @@ public partial class MainWindow : Window
             // The panel grows the window instead of squeezing the phone screen.
             if (e.PropertyName == nameof(MainViewModel.PanelOpen)) FitPanel(vm.PanelOpen);
             if (e.PropertyName == nameof(MainViewModel.Rotation)) Turn(vm.Rotation);
-            if (e.PropertyName == nameof(MainViewModel.IsRunning) && vm.IsRunning) { FitScreen(_wide); _ = WarnIfBlackAsync(); }
+            if (e.PropertyName == nameof(MainViewModel.IsRunning) && vm.IsRunning) { FitScreen(); _ = WarnIfBlackAsync(); }
         };
     }
 
@@ -110,7 +112,8 @@ public partial class MainWindow : Window
     {
         if (open == _panelShown) return;
         _panelShown = open;
-        MinWidth = open ? 340 + PanelWidth : 340;
+        _settled = new(Width - RailWidth - (open ? 0 : PanelWidth), Height);
+        MinWidth = open ? 300 + PanelWidth : 300;
         Width = Math.Max(MinWidth, Width + (open ? PanelWidth : -PanelWidth));
         KeepOnScreen();
     }
@@ -121,32 +124,90 @@ public partial class MainWindow : Window
     {
         Turner.LayoutTransform = quarter == 0 ? null : new Avalonia.Media.RotateTransform(quarter * -90);
         var wide = quarter % 2 == 1;
-        if (wide != _wide) FitScreen(_wide = wide);
+        if (wide == _wide) return;
+        _wide = wide;
+        FitScreen();
+        ShapeStage();
     }
     bool _wide, _unfitted;
 
     /// <summary>Gives the window the shape of the phone's screen, so that no bands are left around the picture.</summary>
-    void FitScreen(bool wide)
+    void FitScreen()
     {
         // Minimised while Android starts: take the right shape as soon as the window is back.
         _unfitted = WindowState != WindowState.Normal;
         if (_unfitted) return;
-        double shorter = Math.Min(Vm.Config.Width, Vm.Config.Height), longer = Math.Max(Vm.Config.Width, Vm.Config.Height);
-        if (Vm.Config.Width > Vm.Config.Height) wide = !wide;
-        var extra = RailWidth + (_panelShown ? PanelWidth : 0);
         var room = Room();
-        var size = wide ? Math.Min(1240, Math.Min(room.Width - extra, room.Height * longer / shorter)) : HeightFor(780, room.Height, MinHeight);
-        (Width, Height) = wide ? (extra + size, size * shorter / longer) : (extra + size * shorter / longer, size);
+        // Turned back, the phone is as large as the person last made it.
+        var height = Shape > 1 ? (_wideLength ?? Math.Min(1240, room.Width - Extra)) / Shape : _tallLength ?? 780;
+        Take(Math.Min(height, Math.Min(room.Height, (room.Width - Extra) / Shape)));
+    }
+
+    double? _tallLength, _wideLength;
+    Size _settled;
+    readonly DispatcherTimer _settle = new() { Interval = TimeSpan.FromMilliseconds(250) };
+
+    double Extra => RailWidth + (_panelShown ? PanelWidth : 0);
+
+    /// <summary>Width divided by height of the phone's screen as it is held now.</summary>
+    double Shape => DataContext is MainViewModel { Config: { Width: > 0, Height: > 0 } c }
+        ? _wide ? (double)c.Height / c.Width : (double)c.Width / c.Height : 0.45;
+
+    /// <summary>The largest piece of the space with the phone's own shape.</summary>
+    public static Size Fit(Size space, double shape) => space.Width > space.Height * shape
+        ? new(space.Height * shape, space.Height) : new(space.Width, space.Width / shape);
+
+    /// <summary>
+    /// However the window is pulled, the phone keeps its shape: what is left over is see-through, never a black band.
+    /// </summary>
+    void ShapeStage()
+    {
+        var full = WindowState == WindowState.FullScreen;
+        var fit = Fit(new(Math.Max(1, Bounds.Width - Extra), Math.Max(1, Bounds.Height)), Shape);
+        (Stage.Width, Stage.Height) = full ? (double.NaN, double.NaN) : (fit.Width, fit.Height);
+        Stage.HorizontalAlignment = full ? Avalonia.Layout.HorizontalAlignment.Stretch : Avalonia.Layout.HorizontalAlignment.Right;
+    }
+
+    /// <summary>After a pull at one edge, the other side follows, so that the window is exactly the phone again.</summary>
+    public void Settle()
+    {
+        if (WindowState != WindowState.Normal || DataContext is null) return;
+        if (Math.Abs(Width - Extra - Height * Shape) < 2) { Remember(); return; }
+        var room = Room() / 0.94;
+        Take(Math.Min(HeightAfterPull(_settled, new(Width - Extra, Height), Shape), Math.Min(room.Height, (room.Width - Extra) / Shape)));
+        Remember();
+    }
+
+    /// <summary>The side that was pulled more decides.</summary>
+    public static double HeightAfterPull(Size before, Size now, double shape) =>
+        Math.Abs(now.Height - before.Height) * shape >= Math.Abs(now.Width - before.Width) ? now.Height : now.Width / shape;
+
+    void Remember()
+    {
+        if (Shape > 1) _wideLength = Width - Extra; else _tallLength = Height;
+        _settled = new(Width - Extra, Height);
+    }
+
+    void Take(double height)
+    {
+        if (Shape < 1) height = Math.Max(MinHeight, height);
+        (Width, Height) = (Extra + height * Shape, Math.Max(MinHeight, height));
+        _settled = new(Width - Extra, Height);
         KeepOnScreen();
     }
+
+    /// <summary>While the person still pulls the edge, the window must not move on its own.</summary>
+    static bool MouseIsDown() => OperatingSystem.IsWindows() && ((GetAsyncKeyState(1) | GetAsyncKeyState(2)) & 0x8000) != 0;
+    [DllImport("user32")] static extern short GetAsyncKeyState(int key);
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
         if (change.Property != WindowStateProperty || Stage is null) return;
-        if (_unfitted && WindowState == WindowState.Normal) FitScreen(_wide);
+        if (_unfitted && WindowState == WindowState.Normal) FitScreen();
         var full = WindowState == WindowState.FullScreen;
         Stage.CornerRadius = new(full ? 0 : 28);
+        ShapeStage();
         Root.Background = full ? Avalonia.Media.Brushes.Black : null;
     }
 

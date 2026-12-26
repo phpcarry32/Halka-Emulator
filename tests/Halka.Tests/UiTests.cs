@@ -109,6 +109,33 @@ public class UiTests
         Assert.Equal(new Avalonia.PixelPoint(0, 0), MainWindow.Inside(new(50, 10), new(1100, 760), area));
     }
 
+    [Theory]
+    [InlineData(370, 1015, 1015)] // pulled down only: the width follows
+    [InlineData(500, 780, 1111.1)] // pulled sideways only: the height follows
+    public void The_side_that_was_pulled_decides(double width, double height, double result) =>
+        Assert.Equal(result, MainWindow.HeightAfterPull(new(351, 780), new(width, height), 0.45), 0.1);
+
+    [Theory, InlineData(false, 0.45), InlineData(true, 1 / 0.45)]
+    public Task No_bands_however_the_window_is_pulled(bool turned, double shape) => Render(turned ? "pulled-wide" : "pulled", (vm, w) =>
+    {
+        vm.Phase = Phase.Running;
+        w.Show(new Frame(72, 160, Enumerable.Repeat((byte)120, 72 * 160 * 4).ToArray()));
+        if (turned) vm.Rotation = 1;
+        vm.TogglePanelCommand.Execute("settings");
+        Dispatcher.UIThread.RunJobs();
+        (w.Width, w.Height) = (750, 1015);
+    }, (_, w) =>
+    {
+        var stage = w.FindControl<Border>("Stage")!.Bounds;
+        Assert.Equal(shape, stage.Width / stage.Height, 0.01);
+        Assert.True(stage.Width <= 750 - 380 + 1 && stage.Height <= 1016);
+        if (turned) return;
+        w.Settle();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(w.Height * shape, w.Width - 380, 1.0);
+        Assert.Equal(w.Height, w.FindControl<Border>("Stage")!.Bounds.Height, 1.0);
+    });
+
     [Fact]
     public Task Error_notice() => Render("error", (vm, _) =>
     {

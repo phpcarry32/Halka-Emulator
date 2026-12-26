@@ -1,7 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:core="using:Halka.Core" xmlns:local="using:Halka.App"
         x:Class="Halka.App.MainWindow" x:DataType="local:MainViewModel"
-        Title="{Binding Title}" Topmost="{Binding #Pin.IsChecked}" Icon="avares://HalkaEmulator/Assets/halka.ico" Width="430" Height="760" MinWidth="340" MinHeight="516"
+        Title="{Binding Title}" Topmost="{Binding #Pin.IsChecked}" Icon="avares://HalkaEmulator/Assets/halka.ico" Width="430" Height="760" MinWidth="300" MinHeight="516"
         WindowDecorations="None" Background="Transparent" TransparencyLevelHint="Transparent"
         WindowStartupLocation="CenterScreen">
   <!-- Three pieces float next to each other; there is no frame around them. -->
