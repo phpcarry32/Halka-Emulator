@@ -59,7 +59,7 @@ jobs:
           yes yes | "$halka" setup --android 14 --type light | tr '\r' '\n' | tail -n 1
           "$halka" start 2>&1 | tail -3
           "$halka" config gpu swiftshader_indirect; "$halka" config cores 3
-          export HALKA_EMULATOR_ARGS="-accel off"
+          export HALKA_EMULATOR_ARGS="-accel off" ANDROID_I_WANT_MY_TCG=yes
           for try in 1 2 3; do date; "$halka" start 2>&1 | tail -12 | cut -c1-200 | tee out/start.txt; "$halka" status && break; done
           "$halka" shell getprop ro.product.cpu.abi; "$halka" screenshot out/live/home.png; "$halka" stop
       - name: Real Android
