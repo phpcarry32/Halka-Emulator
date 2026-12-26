@@ -146,6 +146,17 @@ public sealed class EmulatorHost(HalkaPaths paths)
     const string Fresh = "fresh", Quick = "quick";
 
     /// <summary>
+    /// Is this start one from the saved state? The engine's log says so too, but on Windows only long after, when its buffer
+    /// is full, so Halka goes by what it asked for. The log only counts when it says that the saved state was not usable.
+    /// </summary>
+    public bool IsQuickStart()
+    {
+        try { return File.Exists(paths.OpenFile) && File.ReadAllText(paths.OpenFile) == Quick
+            && Directory.Exists(Path.Combine(paths.AvdDir, "snapshots", "default_boot")) && !LogTail(400).Contains("Failed to load snapshot"); }
+        catch (IOException) { return false; }
+    }
+
+    /// <summary>
     /// Loading the quick-start snapshot also puts the disk back to when it was saved. After a crash, a power cut or a
     /// restart by force that would undo everything done since, so Android then starts from its disk as it is now.
     /// </summary>
@@ -309,12 +320,11 @@ public sealed class EmulatorHost(HalkaPaths paths)
                 catch (HalkaException) { }
                 Trouble = null;
                 // "Boot completed" comes before the home screen: until that is there, only a dead wallpaper would show.
-                // Most starts have it within a minute. Only after that is it asked whether this was a quick start, because
-                // the engine may write that to its log a moment after Android already answers.
+                // Most starts have it within a minute.
                 if (!await WaitHomeAsync(r, QuickHomeLimit, ct))
                 {
                     // The state saved at the last stop may itself be hung or have no home screen, and would bring that back every time.
-                    if (canRestart && LoadedSnapshot()) { await RestartFreshAsync(); continue; }
+                    if (canRestart && IsQuickStart()) { await RestartFreshAsync(); continue; }
                     var left = until - DateTimeOffset.UtcNow;
                     var more = HomeLimit - QuickHomeLimit;
                     if (!await WaitHomeAsync(r, left < more ? left : more, ct))
@@ -341,13 +351,12 @@ public sealed class EmulatorHost(HalkaPaths paths)
                 }
                 catch (HalkaException) { }
                 // A quick start takes seconds. If Android is still silent, the saved state is hung: start it from the beginning.
-                if (canRestart && clock.Elapsed > QuickStartLimit && LoadedSnapshot()) await RestartFreshAsync();
+                if (canRestart && clock.Elapsed > QuickStartLimit && IsQuickStart()) await RestartFreshAsync();
             }
             await Task.Delay(700, ct);
         }
         throw new HalkaException($"Android did not finish starting within {limit.TotalMinutes:0} minutes.\n{LogTail()}");
 
-        bool LoadedSnapshot() => LogTail(400).Contains("Successfully loaded snapshot");
 
         async Task RestartFreshAsync()
         {

@@ -51,6 +51,24 @@ public class ConfigTests
         Assert.Equal("halka-2", d.Clone("halka"));
     }
 
+    [Fact]
+    public void A_quick_start_is_known_without_the_log()
+    {
+        var home = Directory.CreateTempSubdirectory("halka-quick-").FullName;
+        var p = new HalkaPaths(home);
+        var host = new EmulatorHost(p);
+        AtomicFile.Write(p.OpenFile, "quick");
+        Assert.False(host.IsQuickStart()); // nothing was saved yet: the first start, or a new clone
+        Directory.CreateDirectory(Path.Combine(p.AvdDir, "snapshots", "default_boot"));
+        Assert.True(host.IsQuickStart());
+        AtomicFile.Write(p.LogFile, "WARNING      | Failed to load snapshot 'default_boot'\n");
+        Assert.False(host.IsQuickStart());
+        File.Delete(p.LogFile);
+        AtomicFile.Write(p.OpenFile, "fresh");
+        Assert.False(host.IsQuickStart());
+        Directory.Delete(home, true);
+    }
+
     /// <summary>Runs the real command with stand-ins for Android's programs.</summary>
     [Theory]
     [InlineData("Application Not Responding: system", "tap 216 973")]
