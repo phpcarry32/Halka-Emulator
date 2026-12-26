@@ -30,7 +30,7 @@ check status Running halka status
 check "screen stays on" "2147483647" halka shell "settings get system screen_off_timeout"
 sleep 15
 LIMIT=90 check screenshot "\.png" halka screenshot "$out/home.png"
-LIMIT=200 check "live screen" "Passed!" env HALKA_LIVE="$out" dotnet test tests/Halka.Tests --filter LiveTests
+LIMIT=320 check "live screen" "Passed!" env HALKA_LIVE="$out" dotnet test tests/Halka.Tests --filter LiveTests
 check "send sms" "" halka sms 01700000000 "Hello from Halka"
 for i in $(seq 15); do halka shell "content query --uri content://sms/inbox --projection address:body" | grep -q "Hello from Halka" && break; sleep 4; [ "$i" = 8 ] && halka sms 01700000000 "Hello from Halka"; done
 check "sms arrived" "Hello from Halka" halka shell "content query --uri content://sms/inbox --projection address:body"

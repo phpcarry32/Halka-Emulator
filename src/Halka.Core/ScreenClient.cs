@@ -1,5 +1,6 @@
 using System.IO.MemoryMappedFiles;
 using System.Runtime.CompilerServices;
+using System.Threading.Channels;
 using Grpc.Core;
 using Grpc.Net.Client;
 using Halka.Core.Grpc;
@@ -23,69 +24,190 @@ public sealed class ScreenClient : IDisposable
         if (!string.IsNullOrEmpty(token)) _auth.Add("authorization", "Bearer " + token);
     }
 
-    /// <summary>Streams frames through shared memory, so pixels are never copied over the network stack.</summary>
+    /// <summary>For tests: behaves as on a PC where the engine never reports a new picture after the first.</summary>
+    public bool Deaf { get; init; }
+
+    readonly SemaphoreSlim _poke = new(0, 1);
+    long _lastInput = -100_000;
+
+    /// <summary>Something was touched or typed, so the picture is about to change.</summary>
+    void Poke()
+    {
+        Volatile.Write(ref _lastInput, Environment.TickCount64);
+        try { _poke.Release(); } catch (Exception e) when (e is SemaphoreFullException or ObjectDisposedException) { }
+    }
+
+    /// <summary>
+    /// The live screen. The engine is supposed to report every new picture, but with some graphics drivers those reports
+    /// stop, and the window would show an old picture while Android works on. So Halka also looks for itself: seldom
+    /// while the reports come, and often once they are known to be missing.
+    /// </summary>
     public async IAsyncEnumerable<Frame> FramesAsync(int width, int height, [EnumeratorCancellation] CancellationToken ct)
     {
-        var shared = true;
-        await foreach (var f in FramesAsync(width, height, true, ct))
+        var frames = Channel.CreateBounded<Frame>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest });
+        using var both = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var reports = new Reports();
+        var listening = ListenAsync(width, height, reports, frames.Writer, both.Token);
+        var looking = LookAsync(width, height, reports, frames.Writer, both.Token);
+        try { await foreach (var f in frames.Reader.ReadAllAsync(ct)) yield return f; }
+        finally
         {
-            if (f is null) { shared = false; break; }
-            yield return f;
+            both.Cancel();
+            await Task.WhenAll(listening, looking);
         }
-        if (shared) yield break;
-        // Shared memory does not work on this PC, so the pictures travel inside the messages instead.
-        await foreach (var f in FramesAsync(width, height, false, ct)) if (f is not null) yield return f;
     }
+
+    sealed class Reports { public long Count, At = -100_000; public Frame? Last; }
+
+    async Task ListenAsync(int width, int height, Reports reports, ChannelWriter<Frame> to, CancellationToken ct)
+    {
+        try
+        {
+            await foreach (var f in ReportedAsync(width, height, ct))
+            {
+                if (Deaf && reports.Last is not null) continue;
+                reports.Last = f;
+                Interlocked.Increment(ref reports.Count);
+                Volatile.Write(ref reports.At, Environment.TickCount64);
+                to.TryWrite(f);
+            }
+            to.TryComplete();
+        }
+        // Whoever reads the frames learns that the connection is gone, and connects again.
+        catch (Exception e) { to.TryComplete(e); }
+    }
+
+    async Task LookAsync(int width, int height, Reports reports, ChannelWriter<Frame> to, CancellationToken ct)
+    {
+        try
+        {
+            using var memory = new SharedPicture(width, height);
+            var shared = true;
+            var missed = 0;
+            var since = 0L;
+            var changed = -100_000L;
+            Frame? before = null;
+            while (true)
+            {
+                await _poke.WaitAsync(LookAgainAfter(missed >= 2, Environment.TickCount64 - Math.Max(changed, Volatile.Read(ref _lastInput))), ct);
+                if (missed < 2 && Environment.TickCount64 - Volatile.Read(ref reports.At) < 300) continue;
+                var count = Interlocked.Read(ref reports.Count);
+                if (missed >= 2 && count - since > 60) missed = 0; // the reports are back
+                Frame? now;
+                try
+                {
+                    var img = await _client.getScreenshotAsync(memory.Format(shared), _auth, DateTime.UtcNow.AddSeconds(5), ct);
+                    now = memory.Read(img);
+                }
+                catch (RpcException) when (!ct.IsCancellationRequested) { await Task.Delay(1000, ct); continue; }
+                if (now is null) continue;
+                if (shared && NeverWritten(now.Rgba)) { shared = false; continue; }
+                var same = Same(now, before ?? reports.Last);
+                var first = before is null;
+                before = now;
+                if (same || Interlocked.Read(ref reports.Count) != count) continue;
+                changed = Environment.TickCount64;
+                if (!first && ++missed == 2) since = count;
+                to.TryWrite(now);
+            }
+        }
+        catch (Exception e) when (e is OperationCanceledException or RpcException or ObjectDisposedException or IOException) { }
+    }
+
+    /// <param name="alone">The engine's reports are missing, so this is the only way to see anything.</param>
+    /// <param name="quiet">Milliseconds since the last touch or change.</param>
+    public static TimeSpan LookAgainAfter(bool alone, long quiet) => TimeSpan.FromMilliseconds(
+        alone ? quiet < 3000 ? 25 : 200 : quiet < 3000 ? 350 : 1000);
+
+    static bool Same(Frame a, Frame? b) => b is not null && a.Width == b.Width && a.Height == b.Height && a.Rgba.AsSpan().SequenceEqual(b.Rgba);
 
     /// <summary>A real picture is opaque, even a black one. Only memory that was never written is transparent.</summary>
     public static bool NeverWritten(ReadOnlySpan<byte> rgba) => rgba.IndexOfAnyExcept((byte)0) < 0;
 
-    /// <summary>Gives null when the engine sends pictures but never writes them into the shared memory.</summary>
-    async IAsyncEnumerable<Frame?> FramesAsync(int width, int height, bool shared, [EnumeratorCancellation] CancellationToken ct)
+    async IAsyncEnumerable<Frame> ReportedAsync(int width, int height, [EnumeratorCancellation] CancellationToken ct)
     {
-        var empty = 0;
-        var size = (long)width * height * 4;
-        var file = Path.Combine(Path.GetTempPath(), $"halka-{Environment.ProcessId}-{Guid.NewGuid():N}.frame");
-        try
+        using var memory = new SharedPicture(width, height);
+        // Where shared memory does not work, the pictures travel inside the messages instead.
+        for (var shared = true; ; shared = false)
         {
-            using var map = MemoryMappedFile.CreateFromFile(
-                new FileStream(file, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete),
-                null, size, MemoryMappedFileAccess.ReadWrite, HandleInheritability.None, leaveOpen: false);
-            using var view = map.CreateViewAccessor(0, size, MemoryMappedFileAccess.Read);
-            var format = new ImageFormat
-            {
-                Format = ImageFormat.Types.ImgFormat.Rgba8888, Width = (uint)width, Height = (uint)height,
-            };
-            if (shared) format.Transport = new ImageTransport { Channel = ImageTransport.Types.TransportChannel.Mmap, Handle = new Uri(file).AbsoluteUri };
-            using var call = _client.streamScreenshot(format, _auth, cancellationToken: ct);
+            var empty = 0;
+            using var call = _client.streamScreenshot(memory.Format(shared), _auth, cancellationToken: ct);
             await foreach (var img in call.ResponseStream.ReadAllAsync(ct))
             {
-                int w = (int)img.Format.Width, h = (int)img.Format.Height;
-                var bytes = (long)w * h * 4;
-                // An empty frame is what the engine sends while the display is off.
-                if (bytes == 0 || bytes > size) continue;
-                var rgba = new byte[bytes];
-                if (img.Image_.Length >= bytes) img.Image_.Span[..(int)bytes].CopyTo(rgba);
-                else view.ReadArray(0, rgba, 0, rgba.Length);
-                if (shared && NeverWritten(rgba)) { if (++empty >= 3) { yield return null; yield break; } continue; }
+                if (memory.Read(img) is not { } f) continue;
+                if (shared && NeverWritten(f.Rgba)) { if (++empty >= 3) break; continue; }
                 empty = 0;
-                yield return new Frame(w, h, rgba);
+                yield return f;
             }
+            if (empty < 3) yield break;
         }
-        finally { try { File.Delete(file); } catch (IOException) { } }
     }
 
-    public async Task TouchAsync(int x, int y, bool down, int finger = 0, CancellationToken ct = default) =>
+    /// <summary>Memory that the engine writes pictures into, so that pixels are never copied over the network stack.</summary>
+    sealed class SharedPicture : IDisposable
+    {
+        readonly int _width, _height;
+        readonly long _size;
+        readonly string _file = Path.Combine(Path.GetTempPath(), $"halka-{Environment.ProcessId}-{Guid.NewGuid():N}.frame");
+        readonly MemoryMappedFile _map;
+        readonly MemoryMappedViewAccessor _view;
+
+        public SharedPicture(int width, int height)
+        {
+            (_width, _height, _size) = (width, height, (long)width * height * 4);
+            _map = MemoryMappedFile.CreateFromFile(
+                new FileStream(_file, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete),
+                null, _size, MemoryMappedFileAccess.ReadWrite, HandleInheritability.None, leaveOpen: false);
+            _view = _map.CreateViewAccessor(0, _size, MemoryMappedFileAccess.Read);
+        }
+
+        public ImageFormat Format(bool shared)
+        {
+            var f = new ImageFormat { Format = ImageFormat.Types.ImgFormat.Rgba8888, Width = (uint)_width, Height = (uint)_height };
+            if (shared) f.Transport = new ImageTransport { Channel = ImageTransport.Types.TransportChannel.Mmap, Handle = new Uri(_file).AbsoluteUri };
+            return f;
+        }
+
+        /// <summary>Null for the empty picture that the engine sends while the display is off.</summary>
+        public Frame? Read(Image img)
+        {
+            int w = (int)img.Format.Width, h = (int)img.Format.Height;
+            var bytes = (long)w * h * 4;
+            if (bytes == 0 || bytes > _size) return null;
+            var rgba = new byte[bytes];
+            if (img.Image_.Length >= bytes) img.Image_.Span[..(int)bytes].CopyTo(rgba);
+            else _view.ReadArray(0, rgba, 0, rgba.Length);
+            return new Frame(w, h, rgba);
+        }
+
+        public void Dispose()
+        {
+            _view.Dispose();
+            _map.Dispose();
+            try { File.Delete(_file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    public async Task TouchAsync(int x, int y, bool down, int finger = 0, CancellationToken ct = default)
+    {
+        Poke();
         await _client.sendTouchAsync(new TouchEvent { Touches = { new Touch { X = x, Y = y, Identifier = finger, Pressure = down ? 1024 : 0 } } },
             _auth, DateTime.UtcNow.AddSeconds(3), ct);
+    }
 
     /// <param name="key">A DOM-style key name such as "GoBack", "GoHome", "AppSwitch" or "Enter".</param>
-    public async Task KeyAsync(string key, CancellationToken ct = default) =>
+    public async Task KeyAsync(string key, CancellationToken ct = default)
+    {
+        Poke();
         await _client.sendKeyAsync(new KeyboardEvent { EventType = KeyboardEvent.Types.KeyEventType.Keypress, Key = key },
             _auth, DateTime.UtcNow.AddSeconds(3), ct);
+    }
 
-    public async Task TextAsync(string text, CancellationToken ct = default) =>
+    public async Task TextAsync(string text, CancellationToken ct = default)
+    {
+        Poke();
         await _client.sendKeyAsync(new KeyboardEvent { Text = text }, _auth, DateTime.UtcNow.AddSeconds(3), ct);
+    }
 
     public async Task SetClipboardAsync(string text, CancellationToken ct = default) =>
         await _client.setClipboardAsync(new ClipData { Text = text }, _auth, DateTime.UtcNow.AddSeconds(3), ct);

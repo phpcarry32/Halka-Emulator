@@ -29,4 +29,25 @@ public class LiveTests
         await Task.Delay(150);
         await c.TouchAsync(at[0], at[1], false, ct: cts.Token);
     }
+
+    /// <summary>On some PCs the engine stops reporting new pictures. The window must still follow what Android shows.</summary>
+    [Fact]
+    public async Task Picture_moves_even_when_the_engine_does_not_report_it()
+    {
+        if (!On) return;
+        var paths = new HalkaPaths();
+        var run = new EmulatorHost(paths).Current();
+        Assert.NotNull(run);
+        using var c = new ScreenClient(run.GrpcPort, Discovery.Token(paths, run.GrpcPort)) { Deaf = true };
+        var size = HalkaConfig.Load(paths);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        var seen = 0;
+        var press = Task.Run(async () =>
+        {
+            for (var i = 0; ; i++) { await Task.Delay(3000, cts.Token); await c.KeyAsync(i % 2 == 0 ? "AppSwitch" : "GoHome", cts.Token); }
+        });
+        await foreach (var f in c.FramesAsync(size.Width / 2, size.Height / 2, cts.Token)) if (++seen >= 8) break;
+        cts.Cancel();
+        Assert.True(seen >= 8);
+    }
 }

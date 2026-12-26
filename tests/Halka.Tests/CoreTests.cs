@@ -68,6 +68,14 @@ public class ConfigTests
     }
 
     [Fact]
+    public void Looks_at_the_screen_often_only_when_nobody_reports_changes()
+    {
+        Assert.True(ScreenClient.LookAgainAfter(true, 100).TotalMilliseconds <= 33);
+        Assert.True(ScreenClient.LookAgainAfter(true, 60_000).TotalMilliseconds >= 200);
+        Assert.True(ScreenClient.LookAgainAfter(false, 60_000).TotalMilliseconds >= 1000);
+    }
+
+    [Fact]
     public void Knows_a_black_picture_from_no_picture()
     {
         Assert.True(ScreenClient.NeverWritten(new byte[400]));
@@ -381,7 +389,7 @@ public class CliTests
         Assert.Equal(0, (await Run(h, "config", "ram", "3072")).Item1);
         Assert.Equal("3072", (await Run(h, "config", "ram")).Item2.Trim());
         Assert.Equal(3, (await Run(h, "status")).Item1);
-        Assert.Contains("0.3.5", (await Run(h, "version")).Item2);
+        Assert.Contains("0.3.6", (await Run(h, "version")).Item2);
     }
 
     [Theory]
