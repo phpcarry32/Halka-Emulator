@@ -22,6 +22,9 @@ public partial class App : Application
             desktop.MainWindow = fleet.Open(HalkaPaths.DefaultDevice);
             new Tray(fleet, AppUpdater.Shared).Show(this);
             OnlyOne.WhenCalled(fleet.ShowAll);
+            // On a Mac: a click on the icon in the Dock, or opening Halka again.
+            if (this.TryGetFeature<IActivatableLifetime>() is { } dock) dock.Activated += (_, e) => { if (e.Kind == ActivationKind.Reopen) fleet.ShowAll(); };
+            if (OperatingSystem.IsMacOS() && AppUpdater.IsInstalled) _ = Task.Run(MacTerminal.Add);
             _ = AppUpdater.Shared.RunAsync();
             _ = fleet.Usage.RunAsync();
             _ = Task.Run(() => { if (IconRefresh.IsNew(fleet.Home, AppUpdater.Number)) IconRefresh.Run(); });

@@ -12,6 +12,8 @@ public sealed record Discovery(int Pid, string? GrpcToken)
         yield return Path.Combine(paths.Home, "avd", "running");
         if (OperatingSystem.IsWindows())
             yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Temp", "avd", "running");
+        else if (OperatingSystem.IsMacOS())
+            yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Caches", "TemporaryItems", "avd", "running");
         else if (Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR") is { Length: > 0 } x)
             yield return Path.Combine(x, "avd", "running");
         yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".android", "avd", "running");

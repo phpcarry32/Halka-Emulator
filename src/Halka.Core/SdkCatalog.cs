@@ -35,9 +35,6 @@ public static class SdkCatalog
             "7fea85bc18d0480bc81d3603952d666f49496e5a"),
     ];
 
-    public static string HostOs =>
-        OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsMacOS() ? "macosx" : "linux";
-
     static IEnumerable<XElement> Named(XContainer c, string n) => c.Descendants().Where(e => e.Name.LocalName == n);
     static XElement? Child(XElement? e, string n) => e?.Elements().FirstOrDefault(x => x.Name.LocalName == n);
 
@@ -53,13 +50,13 @@ public static class SdkCatalog
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ReplaceLineEndings("\n"))));
 
     /// <summary>Newest stable (channel-0) build of a package for one host OS, or null.</summary>
-    public static SdkPackage? FindLatest(string xml, SdkPart part, string hostOs, string baseUrl)
+    public static SdkPackage? FindLatest(string xml, SdkPart part, string hostOs, string baseUrl, string arch = "x64")
     {
         var path = part == SdkPart.Emulator ? "emulator" : "platform-tools";
-        return Best(Named(XDocument.Parse(xml), "remotePackage").Where(e => (string?)e.Attribute("path") == path), part, hostOs, baseUrl);
+        return Best(Named(XDocument.Parse(xml), "remotePackage").Where(e => (string?)e.Attribute("path") == path), part, hostOs, baseUrl, arch: arch);
     }
 
-    static SdkPackage? Best(IEnumerable<XElement> packages, SdkPart part, string hostOs, string baseUrl, string? image = null)
+    static SdkPackage? Best(IEnumerable<XElement> packages, SdkPart part, string hostOs, string baseUrl, string? image = null, string arch = "x64")
     {
         SdkPackage? best = null;
         Version? bestVersion = null;
@@ -75,9 +72,9 @@ public static class SdkCatalog
             foreach (var a in Named(pkg, "archive"))
             {
                 var os = Child(a, "host-os")?.Value;
-                var arch = Child(a, "host-arch")?.Value;
+                var forArch = Child(a, "host-arch")?.Value;
                 if (os is not null && os != hostOs) continue;
-                if (arch is not null && arch != "x64") continue;
+                if (forArch is not null && forArch != arch) continue;
                 var full = Child(a, "complete");
                 var sum = Child(full, "checksum");
                 if (full is null || sum is null || !long.TryParse(Child(full, "size")?.Value, out var size)) continue;
@@ -93,15 +90,15 @@ public static class SdkCatalog
         return best;
     }
 
-    /// <summary>All stable-channel Android versions for x86-64 that fall under the license Halka shows.</summary>
-    public static List<AndroidImage> FindImages(string xml, string hostOs, string baseUrl)
+    /// <summary>All stable-channel Android versions for one kind of processor that fall under the license Halka shows.</summary>
+    public static List<AndroidImage> FindImages(string xml, string hostOs, string baseUrl, string abi = "x86_64")
     {
         var found = new List<AndroidImage>();
         foreach (var g in Named(XDocument.Parse(xml), "remotePackage").GroupBy(e => (string?)e.Attribute("path") ?? ""))
         {
             const string prefix = "system-images;";
             var id = g.Key.StartsWith(prefix, StringComparison.Ordinal) ? g.Key[prefix.Length..] : null;
-            if (!AndroidImage.IsValid(id)) continue;
+            if (!AndroidImage.IsValid(id) || AndroidImage.AbiOf(id!) != abi) continue;
             var licensed = g.Where(e => (string?)Child(e, "uses-license")?.Attribute("ref") == LicenseId).ToList();
             if (Best(licensed, SdkPart.SystemImage, hostOs, baseUrl, id) is not { } package) continue;
             var min = Named(licensed[0], "dependency").FirstOrDefault(d => (string?)d.Attribute("path") == "emulator")

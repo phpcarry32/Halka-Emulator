@@ -10,14 +10,14 @@ namespace Halka.Core;
 public sealed partial record AndroidImage(string Id, SdkPackage Package, string MinEngine)
 {
     /// <summary>What a new phone gets unless another version is chosen: Android 17 with Google Play.</summary>
-    public const string Recommended = "android-37.2;google_apis_playstore;x86_64";
+    public static readonly string Recommended = "android-37.2;google_apis_playstore;" + Machine.Abi;
     /// <summary>What Halka used before versions could be chosen. Phones from that time keep it.</summary>
-    public const string Original = "android-34;default;x86_64";
+    public static readonly string Original = "android-34;default;" + Machine.Abi;
 
     public static readonly string[] Types = ["play", "google", "light"];
 
     // The id becomes a folder name, so nothing else may pass.
-    [GeneratedRegex(@"^android-[A-Za-z0-9][A-Za-z0-9.-]*;[a-z0-9_]+;x86_64$")] private static partial Regex ValidId();
+    [GeneratedRegex(@"^android-[A-Za-z0-9][A-Za-z0-9.-]*;[a-z0-9_]+;(x86_64|arm64-v8a)$")] private static partial Regex ValidId();
     public static bool IsValid(string? id) => id is not null && ValidId().IsMatch(id);
     static string[] Parts(string id) => IsValid(id) ? id.Split(';') : throw new HalkaException($"'{id}' is not an Android version id.");
 
@@ -25,6 +25,7 @@ public sealed partial record AndroidImage(string Id, SdkPackage Package, string 
     public static string PlatformOf(string id) => Parts(id)[0];
     public static string ApiOf(string id) => Parts(id)[0]["android-".Length..];
     public static string TagOf(string id) => Parts(id)[1];
+    public static string AbiOf(string id) => Parts(id)[2];
     /// <summary>Images with 16 KB memory pages, which some older apps cannot run on.</summary>
     public static bool HasLargePages(string id) => TagOf(id).EndsWith("_ps16k", StringComparison.Ordinal);
     public static string TypeOf(string id) => TagOf(id).Replace("_ps16k", "") switch
@@ -85,7 +86,7 @@ public sealed partial record AndroidImage(string Id, SdkPackage Package, string 
         if (images.FirstOrDefault(i => i.Id == version) is { } exact) return exact;
         var match = images.Where(i => version is null ? !IsBeta(i.Id)
             : string.Equals(ApiOf(i.Id), version, StringComparison.OrdinalIgnoreCase) || string.Equals(AndroidOf(i.Id), version, StringComparison.OrdinalIgnoreCase)).ToList();
-        if (match.Count == 0) throw new HalkaException($"Google offers no Android '{version}' for this PC. See: halka images");
+        if (match.Count == 0) throw new HalkaException($"Google offers no Android '{version}' for this computer. See: halka images");
         // Without a wish: Google Play when that version has it, and never a beta or 16 KB pages when there is a choice.
         var best = Sort(match).Where(i => type is null || TypeOf(i.Id) == type)
             .OrderBy(i => type is null ? Array.IndexOf(Types, TypeOf(i.Id)) : 0).ThenBy(i => IsBeta(i.Id)).ThenBy(i => HasLargePages(i.Id)).FirstOrDefault();

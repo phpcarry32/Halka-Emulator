@@ -68,8 +68,9 @@ public sealed partial class DeviceManager(HalkaPaths paths)
     }
 
     /// <summary>Adds a brand-new, empty phone.</summary>
-    public string Create(string? name = null, string image = AndroidImage.Recommended)
+    public string Create(string? name = null, string? image = null)
     {
+        image ??= AndroidImage.Recommended;
         var p = Fresh(name, HalkaPaths.DefaultDevice);
         (HalkaConfig.DefaultsForThisPc() with { Image = image }).Save(p);
         return p.Device;

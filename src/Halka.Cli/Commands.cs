@@ -170,7 +170,7 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
             case "reset":
                 _devices.Reset(a.Length == 1 ? a[0] : throw Usage("reset <device>")); output.WriteLine("Apps and data were erased."); return 0;
             case "update" when a is ["app"]:
-                var app = Path.Combine(AppContext.BaseDirectory, "HalkaEmulator.exe");
+                var app = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "HalkaEmulator.exe" : "HalkaEmulator");
                 if (!File.Exists(app)) throw new HalkaException("Only an installed Halka can update itself.");
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(app, "--update") { UseShellExecute = true });
                 output.WriteLine("Halka updates itself in the background. Check with: halka version"); return 0;
@@ -226,7 +226,7 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
             case "usage":
                 var count = new UsageCount(paths, new HttpClient());
                 if (a.Length > 0) count.Allow(a is ["on"] || (a is ["off"] ? false : throw Usage("usage [on|off]")));
-                output.WriteLine(count.Allowed == true ? "on: the app window sends the Halka, Windows and Android versions once a day" : "off: nothing is sent");
+                output.WriteLine(count.Allowed == true ? "on: the app window sends the Halka, system and Android versions once a day" : "off: nothing is sent");
                 return 0;
             case "apps": return await Print(DeviceCommands.Apps(a.Contains("all")), ct, t => string.Join('\n', t.Split('\n').Select(l => l.Trim().Replace("package:", "")).Order()));
             case "open": return await Shell(DeviceCommands.Open(One(a, "open <app>")), ct);

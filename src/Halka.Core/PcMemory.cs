@@ -22,9 +22,21 @@ public static partial class PcMemory
             var s = new Status { Length = (uint)Marshal.SizeOf<Status>() };
             return Query(ref s) ? (long)s.Available : null;
         }
+        if (OperatingSystem.IsMacOS())
+            try { return FromVmStat(Shell.RunAsync("/usr/bin/vm_stat", [], TimeSpan.FromSeconds(5)).GetAwaiter().GetResult().Text); }
+            catch (HalkaException) { return null; }
         if (!File.Exists("/proc/meminfo")) return null;
         var line = File.ReadLines("/proc/meminfo").FirstOrDefault(l => l.StartsWith("MemAvailable:", StringComparison.Ordinal));
         return line is null ? null : long.Parse(line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]) * 1024;
+    }
+
+    /// <summary>macOS counts memory in pages, and gives back the ones that are only kept in case they are needed again.</summary>
+    public static long? FromVmStat(string text)
+    {
+        long Number(string after) => text.Split('\n').FirstOrDefault(l => l.Contains(after)) is { } l
+            && long.TryParse(new string([.. l[(l.IndexOf(after, StringComparison.Ordinal) + after.Length)..].Where(char.IsAsciiDigit)]), out var n) ? n : 0;
+        var page = Number("page size of ");
+        return page == 0 ? null : page * (Number("Pages free:") + Number("Pages inactive:") + Number("Pages speculative:"));
     }
 
     /// <summary>

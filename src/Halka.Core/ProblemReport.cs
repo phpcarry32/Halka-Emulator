@@ -55,7 +55,7 @@ public static partial class ProblemReport
 
             {(problem is null ? "" : $"**Halka said**\n\n```\n{problem.Replace("```", "'''")}\n```\n\n")}**This PC**
 
-            - Halka {version}, {(OperatingSystem.IsWindows() ? "Windows" : Environment.OSVersion.Platform)} {Environment.OSVersion.Version}
+            - Halka {version}, {Machine.System.Name} {Environment.OSVersion.Version}
             - {AndroidImage.TitleOf(c.Image ?? AndroidImage.Original)}, {c.RamMb} MB memory, {c.Cores} cores, graphics: {c.Gpu}, proxy: {(c.Proxy is null ? "no" : "yes")}
             - PC: {GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 1073741824.0:0} GB memory, {Environment.ProcessorCount} threads
 

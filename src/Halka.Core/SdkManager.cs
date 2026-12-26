@@ -48,7 +48,7 @@ public sealed class SdkManager(HalkaPaths paths, HttpClient http)
     /// <summary>Every Android version Google offers for this PC, newest first.</summary>
     public async Task<List<AndroidImage>> ImagesAsync(CancellationToken ct = default)
     {
-        var lists = await Task.WhenAll(SdkCatalog.ImageLists.Select(url => Fetch(url, xml => SdkCatalog.FindImages(xml, SdkCatalog.HostOs, url), ct)));
+        var lists = await Task.WhenAll(SdkCatalog.ImageLists.Select(url => Fetch(url, xml => SdkCatalog.FindImages(xml, Machine.Os, url, Machine.Abi), ct)));
         return AndroidImage.Sort(lists.SelectMany(l => l));
     }
 
@@ -74,9 +74,9 @@ public sealed class SdkManager(HalkaPaths paths, HttpClient http)
 
     async Task<SdkPackage[]> LatestEngineAsync(CancellationToken ct)
     {
-        var os = SdkCatalog.HostOs;
+        var os = Machine.Os;
         var main = await Fetch(SdkCatalog.RepositoryXml, x => x, ct);
-        return [.. new[] { SdkPart.Emulator, SdkPart.PlatformTools }.Select(part => SdkCatalog.FindLatest(main, part, os, SdkCatalog.RepositoryXml)
+        return [.. new[] { SdkPart.Emulator, SdkPart.PlatformTools }.Select(part => SdkCatalog.FindLatest(main, part, os, SdkCatalog.RepositoryXml, Machine.Arch)
             ?? throw new HalkaException($"Google's package list has no stable {part} for {os}."))];
     }
 

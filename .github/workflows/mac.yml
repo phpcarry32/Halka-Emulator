@@ -1,0 +1,59 @@
+name: mac
+on:
+  workflow_dispatch:
+  push:
+    paths: ['src/**', 'tests/**', 'build-mac.sh', '.github/workflows/mac.yml']
+permissions:
+  contents: read
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, arch: arm64 }
+          - { os: macos-15-intel, arch: x64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      AVALONIA_TELEMETRY_OPTOUT: 1
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_ROLL_FORWARD: Major
+      HALKA_HOME: /tmp/halka home
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: sw_vers; sysctl -n machdep.cpu.brand_string hw.memsize hw.ncpu kern.hv_support
+      - run: dotnet test tests/Halka.Tests
+      - run: dotnet tool install -g vpk --version 1.2.161
+      - run: ./build-mac.sh; ls -la dist/mac
+      - name: Install and open it
+        if: always()
+        run: |
+          set +e
+          pkgutil --check-signature dist/mac/*.pkg
+          sudo installer -pkg dist/mac/*-Setup.pkg -target /
+          app=$(ls -d "/Applications/"*alka*.app "$HOME/Applications/"*alka*.app 2> /dev/null | head -1); echo "App: $app"; ls "$app/Contents/MacOS" | head -5
+          codesign -dv --verbose=2 "$app" 2>&1 | head; codesign --verify --deep --strict "$app" && echo "The signature is whole."
+          "$app/Contents/MacOS/halka" version || exit 1
+          open "$app"; sleep 15
+          pgrep -fl HalkaEmulator || { echo "The window closed."; "$app/Contents/MacOS/HalkaEmulator" & sleep 8; exit 1; }
+          cat ~/.zprofile; zsh -lc 'which halka'
+          mkdir -p out; screencapture -x out/window.png; sips -s format jpeg -Z 1400 out/window.png --out out/window.jpg > /dev/null
+          echo "JPG window-${{ matrix.arch }}"; base64 -b 200 -i out/window.jpg; echo END
+          pkill HalkaEmulator; sleep 2
+          # An app that came through a browser carries this mark. What does macOS say then?
+          cp -R "$app" /tmp/q.app; xattr -w com.apple.quarantine "0081;0;Safari;" /tmp/q.app; spctl -a -vv /tmp/q.app
+          true
+      - name: Real Android
+        run: |
+          brew install coreutils gnu-sed grep bash > /dev/null 2>&1
+          export PATH="$(brew --prefix)/opt/coreutils/libexec/gnubin:$(brew --prefix)/opt/gnu-sed/libexec/gnubin:$(brew --prefix)/opt/grep/libexec/gnubin:$(brew --prefix)/bin:$PATH"
+          mkdir -p out/live; curl -sSfL -o out/live/app.apk https://f-droid.org/F-Droid.apk
+          timeout 2400 bash tests/live/live.sh "dist/mac-app-${{ matrix.arch }}" out/live 14 light
+      - if: always()
+        run: |
+          tail -n 40 "$HALKA_HOME/logs/halka.log" | cut -c1-300
+          [ -f out/live/home.png ] && sips -s format jpeg -Z 900 out/live/home.png --out out/h.jpg > /dev/null && echo "JPG home-${{ matrix.arch }}" && base64 -b 200 -i out/h.jpg && echo END; true

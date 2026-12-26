@@ -31,7 +31,7 @@ public sealed class UsageCount(HalkaPaths paths, HttpClient http)
 
     public void Allow(bool yes) => AtomicFile.Write(FilePath, (yes ? "on" : "off") + "\n" + Read().ElementAtOrDefault(1));
 
-    public static string Body(string version, string windows, string android, bool test, DateTimeOffset now) => new JsonObject
+    public static string Body(string version, (string Name, string Version) system, string android, bool test, DateTimeOffset now) => new JsonObject
     {
         ["timestamp"] = now.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
         // New each time, so that two days cannot be tied to the same person.
@@ -39,7 +39,7 @@ public sealed class UsageCount(HalkaPaths paths, HttpClient http)
         ["eventName"] = "in_use",
         ["systemProps"] = new JsonObject
         {
-            ["isDebug"] = test, ["osName"] = "Windows", ["osVersion"] = windows, ["appVersion"] = version, ["sdkVersion"] = "halka@1",
+            ["isDebug"] = test, ["osName"] = system.Name, ["osVersion"] = system.Version, ["appVersion"] = version, ["sdkVersion"] = "halka@1",
         },
         ["props"] = new JsonObject { ["android"] = android },
     }.ToJsonString();
@@ -59,7 +59,7 @@ public sealed class UsageCount(HalkaPaths paths, HttpClient http)
             limit.CancelAfter(TimeSpan.FromSeconds(20));
             using var req = new HttpRequestMessage(HttpMethod.Post, Url)
             {
-                Content = new StringContent(Body(version, WindowsName(Environment.OSVersion.Version), android, test, now), Encoding.UTF8, "application/json"),
+                Content = new StringContent(Body(version, Machine.System, android, test, now), Encoding.UTF8, "application/json"),
             };
             req.Headers.Add("App-Key", Key);
             using var res = await http.SendAsync(req, limit.Token);

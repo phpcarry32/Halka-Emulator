@@ -14,7 +14,7 @@ public static class Avd
         {
             ("AvdId", name),
             ("PlayStore.enabled", AndroidImage.TypeOf(image) == "play" ? "yes" : "no"),
-            ("abi.type", "x86_64"),
+            ("abi.type", AndroidImage.AbiOf(image)),
             ("avd.ini.displayname", name),
             ("avd.ini.encoding", "UTF-8"),
             ("disk.dataPartition.size", "6G"),
@@ -25,7 +25,7 @@ public static class Avd
             ("hw.battery", "yes"),
             ("hw.camera.back", "none"),
             ("hw.camera.front", "none"),
-            ("hw.cpu.arch", "x86_64"),
+            ("hw.cpu.arch", AndroidImage.AbiOf(image) == "arm64-v8a" ? "arm64" : "x86_64"),
             ("hw.cpu.ncore", c.Cores.ToString()),
             ("hw.gps", "yes"),
             ("hw.gpu.enabled", "yes"),

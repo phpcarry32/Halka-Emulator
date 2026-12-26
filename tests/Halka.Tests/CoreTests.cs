@@ -465,12 +465,41 @@ public class UsageTests
     [Fact]
     public void Only_the_promised_facts_are_sent()
     {
-        using var d = System.Text.Json.JsonDocument.Parse(UsageCount.Body("1.2.3", "11", "17", false, Day));
+        using var d = System.Text.Json.JsonDocument.Parse(UsageCount.Body("1.2.3", ("Windows", "11"), "17", false, Day));
         var r = d.RootElement;
         Assert.Equal(["timestamp", "sessionId", "eventName", "systemProps", "props"], r.EnumerateObject().Select(p => p.Name));
         Assert.Equal(["isDebug", "osName", "osVersion", "appVersion", "sdkVersion"], r.GetProperty("systemProps").EnumerateObject().Select(p => p.Name));
         Assert.Equal("{\"android\":\"17\"}", r.GetProperty("props").GetRawText());
-        Assert.NotEqual(UsageCount.Body("1", "11", "17", false, Day), UsageCount.Body("1", "11", "17", false, Day));
+        Assert.NotEqual(UsageCount.Body("1", ("Windows", "11"), "17", false, Day), UsageCount.Body("1", ("Windows", "11"), "17", false, Day));
+    }
+}
+
+public class MacTests
+{
+    [Fact]
+    public void Reads_the_free_memory_of_a_Mac() => Assert.Equal(16384L * (1000 + 2000 + 300), PcMemory.FromVmStat(
+        "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:                1000.\nPages active:              9000.\nPages inactive:            2000.\nPages speculative:          300."));
+
+    [Fact]
+    public void Terminal_line_is_written_once_and_follows_the_program()
+    {
+        var once = Halka.App.MacTerminal.Added("export A=1\n", "/Applications/Halka Emulator.app/Contents/MacOS/");
+        Assert.Equal("export A=1\nexport PATH=\"$PATH:/Applications/Halka Emulator.app/Contents/MacOS\" # Halka Emulator\n", once);
+        Assert.Equal(once, Halka.App.MacTerminal.Added(once, "/Applications/Halka Emulator.app/Contents/MacOS/"));
+        Assert.DoesNotContain("/Applications/", Halka.App.MacTerminal.Added(once, "/Users/me/Halka Emulator.app/Contents/MacOS"));
+    }
+
+    [Fact]
+    public void An_Apple_chip_gets_the_ARM_Android()
+    {
+        const string id = "android-36;default;arm64-v8a";
+        var config = Avd.BuildConfig("x", new HalkaConfig { Image = id });
+        Assert.Contains("abi.type=arm64-v8a\n", config);
+        Assert.Contains("hw.cpu.arch=arm64\n", config);
+        static string Archive(string arch) => $"<archive><complete><size>5</size><checksum type=\"sha1\">{arch}</checksum><url>{arch}.zip</url></complete><host-os>macosx</host-os><host-arch>{arch}</host-arch></archive>";
+        var xml = $"<r><remotePackage path=\"emulator\"><revision><major>37</major></revision><channelRef ref=\"channel-0\"/><archives>{Archive("x64")}{Archive("aarch64")}</archives></remotePackage></r>";
+        Assert.EndsWith("aarch64.zip", SdkCatalog.FindLatest(xml, SdkPart.Emulator, "macosx", SdkCatalog.RepositoryXml, "aarch64")!.Url);
+        Assert.EndsWith("x64.zip", SdkCatalog.FindLatest(xml, SdkPart.Emulator, "macosx", SdkCatalog.RepositoryXml)!.Url);
     }
 }
 

@@ -60,7 +60,7 @@ public partial class MainWindow : Window
         Screen.PointerReleased += (_, e) => { if (_touching) { _touching = false; Touch(e.GetPosition(Screen), false); } };
         Screen.KeyDown += (_, e) =>
         {
-            if (e.Key == Key.V && e.KeyModifiers == KeyModifiers.Control) { e.Handled = true; _ = PasteAsync(); return; }
+            if (e.Key == Key.V && (e.KeyModifiers == KeyModifiers.Control || OperatingSystem.IsMacOS() && e.KeyModifiers == KeyModifiers.Meta)) { e.Handled = true; _ = PasteAsync(); return; }
             if (Vm.MappedKey(e.Key.ToString(), true)) { _swallowText = true; e.Handled = true; return; }
             _swallowText = false;
             if (KeyName(e.Key) is { } k) { e.Handled = true; Vm.Input(new() { Key = k }); }
@@ -205,7 +205,10 @@ public partial class MainWindow : Window
     }
 
     /// <summary>While the person still pulls the edge, the window must not move on its own.</summary>
-    static bool MouseIsDown() => OperatingSystem.IsWindows() && ((GetAsyncKeyState(1) | GetAsyncKeyState(2)) & 0x8000) != 0;
+    static bool MouseIsDown() => OperatingSystem.IsWindows() ? ((GetAsyncKeyState(1) | GetAsyncKeyState(2)) & 0x8000) != 0
+        : OperatingSystem.IsMacOS() && CGEventSourceButtonState(0, 0);
+    [DllImport("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")]
+    [return: MarshalAs(UnmanagedType.I1)] static extern bool CGEventSourceButtonState(int state, uint button);
     [DllImport("user32")] static extern short GetAsyncKeyState(int key);
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)

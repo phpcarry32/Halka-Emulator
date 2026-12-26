@@ -14,7 +14,7 @@ public static class Doctor
             new("64-bit processor", Environment.Is64BitOperatingSystem, System.Runtime.InteropServices.RuntimeInformation.OSArchitecture.ToString()),
         };
         var mem = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 1e9;
-        list.Add(new("Memory", mem * 1000 > config.RamMb * 1.5, $"{mem:0.#} GB in the PC, {config.RamMb} MB for Android",
+        list.Add(new("Memory", mem * 1000 > config.RamMb * 1.5, $"{mem:0.#} GB in the computer, {config.RamMb} MB for Android",
             "Lower it with: halka config ram 2560"));
         var root = Directory.Exists(paths.Home) ? paths.Home : Path.GetPathRoot(paths.Home)!;
         var free = new DriveInfo(root).AvailableFreeSpace / 1e9;
@@ -29,7 +29,7 @@ public static class Doctor
                 list.Add(new("Hardware acceleration", r.Code == 0, FirstUsefulLine(r.Text + "\n" + r.Error),
                     OperatingSystem.IsWindows()
                         ? "In an administrator terminal run: dism /online /enable-feature /featurename:HypervisorPlatform /all  then restart the PC."
-                        : "Enable KVM for this user."));
+                        : OperatingSystem.IsMacOS() ? "This Mac needs macOS's own virtualization, which every Mac since 2012 has. Virtual machines often do not." : "Enable KVM for this user."));
             }
             catch (HalkaException e) { list.Add(new("Hardware acceleration", false, e.Message)); }
         }
