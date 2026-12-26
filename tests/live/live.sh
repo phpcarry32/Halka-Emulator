@@ -22,7 +22,7 @@ check() {
 yes yes | halka setup --android "$version" --type "$type" | tr '\r' '\n' | tail -n 1
 halka config gpu swiftshader_indirect; halka config cores 3
 check doctor "Hardware acceleration" halka doctor
-LIMIT=400 check "first start" ready halka start
+LIMIT=640 check "first start" Ready halka start
 if [ $bad -gt 1 ]; then halka logs | tail -n 40; echo "Android did not start; the rest is skipped."; exit 1; fi
 check status Running halka status
 sleep 15
@@ -61,7 +61,7 @@ check "timezone is set" "Asia/Dhaka" halka shell "getprop persist.sys.timezone"
 check proxy "" halka proxy off
 check rotate "" halka rotate landscape
 sleep 3
-check "screen turned" "mCurrentOrientation=[13]" halka shell "dumpsys display | grep -m1 -o 'mCurrentOrientation=[0-3]'"
+check "screen turned" "mCurrentOrientation=[13]" halka shell "dumpsys display | grep -o 'mCurrentOrientation=[0-3]'"
 halka rotate portrait
 check fingerprint "" halka fingerprint
 check key "" halka key home
@@ -84,18 +84,18 @@ check "file arrived" hello halka shell "cat /sdcard/Download/note.txt"
 check pull "" halka pull /sdcard/Download/note.txt "$out/x"
 check record "\.mp4" halka record 4
 check "url" "" halka url https://example.com
-check "snapshot save" "" halka snapshot save test1
-check "snapshot list" "test1" halka snapshot list
-check "snapshot load" "" halka snapshot load test1
-check "snapshot delete" "" halka snapshot delete test1
+LIMIT=310 check "snapshot save" "" halka snapshot save test1
+LIMIT=310 check "snapshot list" "test1" halka snapshot list
+LIMIT=310 check "snapshot load" "" halka snapshot load test1
+LIMIT=310 check "snapshot delete" "" halka snapshot delete test1
 cat > "$out/r.gpx" <<<'<gpx><trk><trkseg><trkpt lat="23.81" lon="90.41"/><trkpt lat="23.8103" lon="90.41"/></trkseg></trk></gpx>'
 check "gps route" "Moving" halka route "$out/r.gpx" 40
 mkdir -p "$HALKA_HOME/macros"; echo '[{"wait":0,"x":0.5,"y":0.8,"down":true},{"wait":60,"x":0.5,"y":0.8,"down":false},{"wait":50,"key":"GoHome"}]' > "$HALKA_HOME/macros/t.json"
 check "macro" Done halka macro play t 3
-check stop Stopped halka stop
-LIMIT=300 check "second start (quick), in a pipe" ready bash -c "halka start | cat"
+LIMIT=200 check stop Stopped halka stop
+LIMIT=300 check "second start (quick), in a pipe" Ready bash -c "halka start | cat"
 check "file survived" hello halka shell "cat /sdcard/Download/note.txt"
-check "stop again" Stopped halka stop
+LIMIT=200 check "stop again" Stopped halka stop
 LIMIT=200 check clone "halka-2" halka clone halka
 LIMIT=400 check "start both" "halka-2: ready" halka start --all
 check devices "halka-2 .*running" halka devices
@@ -104,9 +104,9 @@ halka -d halka-2 shell "echo changed > /sdcard/Download/note.txt"
 check "original is untouched" hello halka shell "cat /sdcard/Download/note.txt"
 check "all at once" "\[halka-2\]" halka -d all key home
 halka -d halka-2 screenshot "$out/clone.png"
-free -m | head -2
+free -m | head -2; df -h . | tail -1
 halka devices
-check "stop all" "All devices are stopped" halka stop --all
+LIMIT=200 check "stop all" "All devices are stopped" halka stop --all
 check "delete clone" Deleted halka delete halka-2
 echo "Failed checks: $bad"
 exit $((bad > 0))

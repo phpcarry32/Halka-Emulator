@@ -14,7 +14,7 @@ public sealed class WatchdogPolicy(int failuresToRestart = 3, int maxRestarts = 
     bool _seenHealthy;
     DateTimeOffset? _bootStart;
 
-    public static readonly TimeSpan BootLimit = TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan BootLimit = TimeSpan.FromMinutes(10);
 
     public WatchdogAction Observe(bool healthy, DateTimeOffset now)
     {

@@ -47,11 +47,11 @@ public sealed class ConsoleClient : IDisposable
         catch { tcp.Dispose(); throw; }
     }
 
-    public async Task<string> SendAsync(string command, CancellationToken ct = default)
+    public async Task<string> SendAsync(string command, CancellationToken ct = default, TimeSpan? timeout = null)
     {
         if (command.AsSpan().IndexOfAny('\r', '\n') >= 0) throw new HalkaException("Line breaks are not allowed here.");
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(Timeout);
+        cts.CancelAfter(timeout ?? Timeout);
         try
         {
             await _stream.WriteAsync(Encoding.UTF8.GetBytes(command + "\r\n"), cts.Token);

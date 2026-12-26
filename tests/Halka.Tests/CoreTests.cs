@@ -148,8 +148,8 @@ public class WatchdogTests
     {
         var w = new WatchdogPolicy();
         Assert.Equal(WatchdogAction.None, w.Observe(false, T0));
-        Assert.Equal(WatchdogAction.None, w.Observe(false, T0.AddMinutes(4)));
-        Assert.Equal(WatchdogAction.Restart, w.Observe(false, T0.AddMinutes(5)));
+        Assert.Equal(WatchdogAction.None, w.Observe(false, T0.AddMinutes(9)));
+        Assert.Equal(WatchdogAction.Restart, w.Observe(false, T0.AddMinutes(10)));
     }
 
     [Fact]
@@ -442,4 +442,15 @@ public class InputTests
     [InlineData("load", null)]
     [InlineData("format", "x")]
     public void Bad_snapshot_requests_are_refused(string action, string? name) => Assert.Throws<HalkaException>(() => ConsoleCommands.Snapshot(action, name));
+}
+
+public class QuoteTests
+{
+    [Theory]
+    [InlineData("plain", "plain")]
+    [InlineData("", "\"\"")]
+    [InlineData("a b", "\"a b\"")]
+    [InlineData("a b\\", "\"a b\\\\\"")]
+    [InlineData("say \"hi\"", "\"say \\\"hi\\\"\"")]
+    public void Arguments_survive_windows_quoting(string arg, string quoted) => Assert.Equal(quoted, Detached.Quote(arg));
 }

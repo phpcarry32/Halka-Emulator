@@ -15,10 +15,11 @@ public class LiveTests
         var run = new EmulatorHost(paths).Current();
         Assert.NotNull(run);
         using var c = new ScreenClient(run.GrpcPort, Discovery.Token(paths, run.GrpcPort));
+        var size = HalkaConfig.Load(paths);
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        await foreach (var f in c.FramesAsync(720, 1280, cts.Token))
+        await foreach (var f in c.FramesAsync(size.Width, size.Height, cts.Token))
         {
-            Assert.Equal((720, 1280), (f.Width, f.Height));
+            Assert.Equal((size.Width, size.Height), (f.Width, f.Height));
             var o = Environment.GetEnvironmentVariable("HALKA_LIVE")!;
             if (Directory.Exists(o)) await File.WriteAllBytesAsync(Path.Combine(o, "live.rgba"), f.Rgba, cts.Token);
             break;

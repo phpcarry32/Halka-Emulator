@@ -98,6 +98,9 @@ public sealed class EmulatorHost(HalkaPaths paths)
             throw new HalkaException($"{AndroidImage.TitleOf(config.Image ?? "")} is not installed yet. Run: halka {(paths.Device == HalkaPaths.DefaultDevice ? "" : $"-d {paths.Device} ")}setup");
         if (Current() is { } running) return running;
         PcMemory.Require(config);
+        // Android's data grows while it runs; a full disk would damage it.
+        if (new DriveInfo(paths.Home).AvailableFreeSpace < 3L << 30)
+            throw new HalkaException("Less than 3 GB of disk space is free. Free some space first, so that Android's data stays safe.");
         Avd.Write(paths, config);
         Directory.CreateDirectory(paths.RunDir);
         Directory.CreateDirectory(Path.GetDirectoryName(paths.LogFile)!);
@@ -107,21 +110,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
         foreach (var other in new DeviceManager(paths).List())
             if (new EmulatorHost(paths.For(other)).Current() is { } o) busy.UnionWith([o.ConsolePort, o.ConsolePort + 1, o.GrpcPort]);
         var (console, grpc) = PickPorts(busy);
-        var psi = new ProcessStartInfo(paths.EmulatorExe)
-        {
-            UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardOutput = true, RedirectStandardError = true,
-            WorkingDirectory = Path.GetDirectoryName(paths.EmulatorExe)!,
-        };
-        foreach (var arg in BuildArgs(paths.Device, config, console, grpc, embedded)) psi.ArgumentList.Add(arg);
-        foreach (var (k, v) in Env) psi.Environment[k] = v;
-
-        var p = Process.Start(psi) ?? throw new HalkaException("The emulator could not be started.");
-        var log = TextWriter.Synchronized(new StreamWriter(paths.LogFile, append: false) { AutoFlush = true });
-        p.OutputDataReceived += (_, e) => { if (e.Data is not null) log.WriteLine(e.Data); };
-        p.ErrorDataReceived += (_, e) => { if (e.Data is not null) log.WriteLine(e.Data); };
-        p.BeginOutputReadLine();
-        p.BeginErrorReadLine();
+        using var p = Detached.Start(paths.EmulatorExe, BuildArgs(paths.Device, config, console, grpc, embedded), Env, paths.LogFile);
         var info = new RunInfo(p.Id, console, grpc, new DateTimeOffset(p.StartTime.ToUniversalTime()));
         AtomicFile.Write(paths.RunFile, JsonSerializer.Serialize(info, HalkaJson.Default.RunInfo));
         return info;
@@ -130,6 +119,9 @@ public sealed class EmulatorHost(HalkaPaths paths)
     public async Task StopAsync(CancellationToken ct = default)
     {
         if (Current() is not { } r) { File.Delete(paths.RunFile); return; }
+        // Android keeps new files in memory for a while. Written out first, they survive whatever happens next.
+        try { await AdbAsync(r, TimeSpan.FromSeconds(20), ct, "shell", "sync"); }
+        catch (HalkaException) { }
         try
         {
             using var c = await ConsoleClient.ConnectAsync(r.ConsolePort, ct: ct);
@@ -137,7 +129,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
         }
         catch (HalkaException) { }
         // Saving the quick-boot snapshot takes a while; only force it after that.
-        for (var i = 0; i < 60 && Current() is not null; i++) await Task.Delay(500, ct);
+        for (var i = 0; i < 360 && Current() is not null; i++) await Task.Delay(500, ct);
         Kill(r);
     }
 
@@ -175,22 +167,25 @@ public sealed class EmulatorHost(HalkaPaths paths)
         while (DateTimeOffset.UtcNow < until)
         {
             if (Current() is null) throw new HalkaException($"The emulator closed while starting.\n{LogTail()}");
-            if (await IsBootedAsync(r, ct)) return r;
+            if (await IsBootedAsync(r, ct))
+            {
+                // On a slow PC the file storage comes up a little after "boot completed".
+                try { await AdbAsync(r, TimeSpan.FromSeconds(40), ct, "shell", "i=0; until [ -d /sdcard/Android ] || [ $i -ge 60 ]; do sleep 0.5; i=$((i+1)); done"); }
+                catch (HalkaException) { }
+                return r;
+            }
             await Task.Delay(700, ct);
         }
         throw new HalkaException($"Android did not finish starting within {limit.TotalMinutes:0} minutes.\n{LogTail()}");
     }
 
     /// <summary>
-    /// Starts adb's background server without output pipes. If a later piped call had to start it, the server
+    /// Starts adb's background server on its own. If a later piped call had to start it, the server
     /// could hold that pipe open and the call would appear to hang.
     /// </summary>
     async Task StartAdbServerAsync(CancellationToken ct)
     {
-        var psi = new ProcessStartInfo(paths.AdbExe, "start-server") { UseShellExecute = false, CreateNoWindow = true };
-        foreach (var (k, v) in Env) psi.Environment[k] = v;
-        using var p = Process.Start(psi);
-        if (p is null) return;
+        using var p = Detached.Start(paths.AdbExe, ["start-server"], Env, null);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(TimeSpan.FromSeconds(15));
         try { await p.WaitForExitAsync(cts.Token); }
@@ -232,10 +227,10 @@ public sealed class EmulatorHost(HalkaPaths paths)
         return text;
     }
 
-    public async Task<string> ConsoleQueryAsync(string command, CancellationToken ct = default)
+    public async Task<string> ConsoleQueryAsync(string command, CancellationToken ct = default, TimeSpan? timeout = null)
     {
         using var c = await ConsoleClient.ConnectAsync(Need().ConsolePort, ct: ct);
-        return await c.SendAsync(command, ct);
+        return await c.SendAsync(command, ct, timeout);
     }
 
     /// <summary>Hands the terminal over to adb, for interactive and streaming commands.</summary>
@@ -313,7 +308,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
         _ when output.Contains("INSTALL_FAILED_NO_MATCHING_ABIS") =>
             "This app is built only for ARM phones and has no x86_64 version, so it cannot run here.",
         _ when output.Contains("INSTALL_FAILED_INSUFFICIENT_STORAGE") => "The device storage is full.",
-        _ when output.Contains("INSTALL_FAILED_OLDER_SDK") => "This app needs a newer Android version than 14.",
+        _ when output.Contains("INSTALL_FAILED_OLDER_SDK") => "This app needs a newer Android version than this device has.",
         _ when output.Contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE") =>
             "A version of this app signed by someone else is already installed. Remove it first.",
         _ => "Install failed: " + output.Trim(),

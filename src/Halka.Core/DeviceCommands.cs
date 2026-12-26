@@ -66,10 +66,13 @@ public static partial class DeviceCommands
 
     public static string Rotate(string v) => v switch
     {
-        "auto" => "settings put system accelerometer_rotation 1",
-        "portrait" or "landscape" => $"settings put system accelerometer_rotation 0 && settings put system user_rotation {(v == "portrait" ? 0 : 1)}",
+        "auto" => "settings put system accelerometer_rotation 1; " + Fixed("default"),
+        "portrait" or "landscape" => $"settings put system accelerometer_rotation 0 && settings put system user_rotation {(v == "portrait" ? 0 : 1)} && {Fixed("enabled")}",
         _ => throw new HalkaException("Rotate must be auto, portrait or landscape."),
     };
+
+    // The home screen and many apps insist on portrait; this lets the chosen side win. Its name changed between versions.
+    static string Fixed(string v) => $"(cmd window fixed-to-user-rotation {v} || cmd window set-fix-to-user-rotation {v}) > /dev/null 2>&1; true";
 
     public static string Volume(string percent) =>
         $"cmd media_session volume --stream 3 --set {(int)Math.Round(Range(percent, 0, 100, "Volume") * 15 / 100.0)}";
