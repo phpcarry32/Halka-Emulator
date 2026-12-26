@@ -35,11 +35,17 @@ jobs:
           n=$(grep -n '^check "timezone is set"' tests/live/live.sh | cut -d: -f1)
           head -n "$n" tests/live/live.sh > tests/live/part.sh
           [ "${{ matrix.picture }}" = without ] && sed -i '/^.*check "live screen"/d' tests/live/part.sh
-          sed -i 's/^check "timezone is set".*/&\nsys/; s/^check "home screen is there"/sys() { echo "SYSTEM $(halka shell "pidof system_server; getprop sys.boot.reason; uptime" | tr "\\n" " ")"; }\nsys\n&/' tests/live/part.sh
+          sed -i 's/^check "timezone is set".*/&\nsys/; s/^check "home screen is there"/sys() { echo "SYSTEM $(halka shell "pidof system_server; getprop sys.boot.reason; uptime" | tr "\\n" " ")"; }\nsys\nhalka adb root; sleep 3; halka shell "logcat -G 16M"\n&/' tests/live/part.sh
           cat >> tests/live/part.sh <<'E'
           sleep 45; sys
           halka shell "ls -la /data/anr; dumpsys dropbox | grep -iE 'system_server|watchdog|crash|anr'"
           for t in system_server_watchdog system_server_crash SYSTEM_TOMBSTONE; do echo "== $t"; halka shell "dumpsys dropbox --print $t" | head -n 260; done
           echo "== logcat"; halka shell "logcat -b all -d -v time" | grep -iE "watchdog|FATAL EXCEPTION|beginning of crash|AndroidRuntime|zygote.*exit|lmkd|lowmemorykiller|killinfo|am_wtf|Slow operation|blocked|tombstone|DEBUG +\(|signal [0-9]+" | tail -n 90 | cut -c1-240
           E
+          cat > tests/live/watch.sh <<'E'
+          look() { halka shell "p=\$(pidof system_server); cmd alarm set-timezone $1 < /dev/null > /dev/null 2>&1 & i=0; p=\$(pidof system_server); while [ \$i -lt 240 ]; do [ \"\$(getprop persist.sys.timezone)\" = $1 ] && break; [ \$i = 12 -o \$i = 28 ] && { echo \"== STUCK \$i\"; date; debuggerd -j \$p; top -b -n 1 -m 12; }; sleep 0.25; i=\$((i+1)); done; echo \"LOOK $1 tries \$i\"" > "$out/look.txt" 2>&1; grep LOOK "$out/look.txt"; grep -q STUCK "$out/look.txt" && { echo "TRACE"; cat "$out/look.txt"; echo "TRACE END"; }; }
+          E
+          sed -i '/^check timezone /{r tests/live/watch.sh
+          s/.*/date/}' tests/live/part.sh
+          sed -i 's/^check "timezone is set".*/look Asia\/Dhaka; date; halka font 1.2; look Asia\/Tokyo; halka volume 60; look Asia\/Dhaka/' tests/live/part.sh
           bash tests/live/part.sh out/cli out/live 14 light
