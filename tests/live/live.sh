@@ -60,7 +60,33 @@ check font "" halka font 1.1
 check volume "" halka volume 40
 check timezone "" halka timezone Asia/Dhaka
 check "timezone is set" "Asia/Dhaka" halka shell "getprop persist.sys.timezone"
-check proxy "" halka proxy off
+"$python" "$(dirname "$0")/proxy.py" "$out/net.log" & net=$!
+sleep 1
+LIMIT=90 check "proxy sets the zone" "203.0.113.7, Tokyo, Japan, Asia/Tokyo" env HALKA_IP_LOOKUP=http://10.0.2.2:8101/ip halka proxy 127.0.0.1:8100:me:secret
+check "zone follows the proxy" "Asia/Tokyo" halka shell "getprop persist.sys.timezone"
+if halka shell "pm path com.android.chrome" 2> /dev/null | grep -q package; then
+  flags=/data/local/tmp/chrome-command-line
+  # Visits a page that uses WebRTC, once with Halka's protection and once without, and counts what reached the STUN server.
+  visit() {
+    halka close com.android.chrome > /dev/null; before=$(grep -c STUN "$out/net.log"); pages=$(grep -c "SITE /result" "$out/net.log")
+    halka url "http://10.0.2.2:8101/$1" > /dev/null
+    for _ in $(seq 40); do sleep 2; [ "$(grep -c "SITE /result" "$out/net.log")" -gt "$pages" ] && break; done
+    echo "pages $(($(grep -c "SITE /result" "$out/net.log") - pages)) stun $(($(grep -c STUN "$out/net.log") - before)) $(grep "SITE /result" "$out/net.log" | tail -n 1)"
+  }
+  export -f visit; export out
+  halka shell "sed -i 's/\$/ --disable-fre --no-first-run --no-default-browser-check/' $flags; cat $flags"
+  LIMIT=150 check "WebRTC stays behind the proxy" "pages [1-9][0-9]* stun 0 .*Asia/Tokyo" bash -c "visit safe"
+  halka screenshot "$out/rtc.png"
+  halka shell "echo '_ --disable-fre --no-first-run --no-default-browser-check' > $flags"
+  LIMIT=150 check "WebRTC leaks without protection (the test can tell)" "pages [1-9][0-9]* stun [1-9]" bash -c "visit open"
+fi
+check "wrong login is explained" "" bash -c "HALKA_IP_LOOKUP=http://10.0.2.2:8101/ip halka proxy 127.0.0.1:8100:me:wrong 2>&1 | grep 'user name or password'"
+check "proxy off" "off" halka proxy off
+check "no proxy left" "^:0" halka shell "settings get global http_proxy"
+kill $net; grep -v STUN "$out/net.log" | sort | uniq -c | sort -rn | head -15
+halka timezone Asia/Dhaka
+# The real lookup sites, through a proxy without a login.
+"$python" -c 'import urllib.request; print(urllib.request.urlopen(urllib.request.Request("https://ipwho.is/", headers={"User-Agent": "curl/8"}), timeout=20).read()[:400])' || true
 check rotate "" halka rotate landscape
 sleep 3
 sleep 3 # the turn is animated

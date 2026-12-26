@@ -1,3 +1,4 @@
+using Avalonia.Controls;
 using Avalonia;
 using Avalonia.Headless;
 using Avalonia.Threading;
@@ -76,6 +77,23 @@ public class UiTests
     [Fact]
     public Task Settings_panel_grows_the_window() => Render("settings", (vm, _) => { vm.Phase = Phase.Off; vm.TogglePanelCommand.Execute("settings"); },
         (_, w) => Assert.Equal(430 + 320, w.Width));
+
+    [Fact]
+    public Task Proxy_is_saved_from_the_panel() => Render("proxy", (vm, w) =>
+    {
+        vm.Phase = Phase.Off;
+        vm.TogglePanelCommand.Execute("sim");
+        vm.ProxyText = "203.0.113.7:8080:me:secret";
+        vm.ProxyStatus = "203.0.113.7\nTokyo, Japan\nAsia/Tokyo";
+        Dispatcher.UIThread.RunJobs();
+        Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(w).OfType<Avalonia.Controls.TextBox>().First(t => t.Name == "ProxyBox").BringIntoView(new Avalonia.Rect(0, -40, 100, 340));
+    }, (vm, _) =>
+    {
+        new ProxyControl(new EmulatorHost(vm.Paths)).SetAsync(vm.ProxyText, true, true).Wait();
+        // Another setting must not undo a proxy that was set elsewhere.
+        vm.Watchdog = !vm.Watchdog;
+        Assert.Equal("203.0.113.7:8080:me:secret", HalkaConfig.Load(vm.Paths).Proxy);
+    });
 
     [Fact]
     public void Window_stays_inside_a_small_screen()

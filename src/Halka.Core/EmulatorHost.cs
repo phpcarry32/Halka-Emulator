@@ -179,6 +179,9 @@ public sealed class EmulatorHost(HalkaPaths paths)
         return DateTimeOffset.UtcNow - r.StartedAt < WatchdogPolicy.BootLimit ? EmulatorState.Booting : EmulatorState.NotResponding;
     }
 
+    /// <summary>Why the device's proxy did not work at the last start, if it did not.</summary>
+    public string? ProxyProblem { get; private set; }
+
     static readonly TimeSpan QuickStartLimit = TimeSpan.FromSeconds(120);
 
     /// <summary>Waits until Android can be used. The serial and ports stay the same even if it had to be started again.</summary>
@@ -197,6 +200,9 @@ public sealed class EmulatorHost(HalkaPaths paths)
                 // On a slow PC the file storage comes up a little after "boot completed".
                 try { await AdbAsync(r, TimeSpan.FromSeconds(100), ct, "shell", "f=/sdcard/Download/.halka-ready; i=0; until (echo 1 > $f && rm $f) 2>/dev/null || [ $i -ge 180 ]; do sleep 0.5; i=$((i+1)); done"); }
                 catch (HalkaException) { }
+                ProxyProblem = null;
+                try { await new ProxyControl(this).ApplyAsync(ct); }
+                catch (HalkaException e) { ProxyProblem = e.Message; }
                 return r;
             }
             if (clock.Elapsed > nudge)

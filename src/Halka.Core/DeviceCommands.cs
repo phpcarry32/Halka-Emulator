@@ -82,6 +82,18 @@ public static partial class DeviceCommands
         : HostPort().IsMatch(v) ? "settings put global http_proxy " + v : throw new HalkaException("Proxy must be host:port, or off.");
 
     [GeneratedRegex(@"^[A-Za-z]+(/[A-Za-z0-9_+-]+)+$")] private static partial Regex Zone();
+    public static bool IsZone(string v) => Zone().IsMatch(v);
+
+    /// <summary>
+    /// WebRTC (video calls in web pages) uses UDP, which goes around a proxy and shows the PC's real address. Chrome reads its
+    /// options from this file only while it is marked as the app being debugged; that needs no root.
+    /// </summary>
+    public static string WebRtc(bool proxiedOnly) => "pm path com.android.chrome > /dev/null 2>&1 || exit 0; " + (proxiedOnly
+        ? $"echo '_ {ChromeFlags}' > {ChromeFile} && chmod 644 {ChromeFile} && am set-debug-app --persistent com.android.chrome && am force-stop com.android.chrome"
+        : $"rm -f {ChromeFile}; am clear-debug-app; am force-stop com.android.chrome");
+    const string ChromeFile = "/data/local/tmp/chrome-command-line";
+    const string ChromeFlags = "--force-webrtc-ip-handling-policy=disable_non_proxied_udp --webrtc-ip-handling-policy=disable_non_proxied_udp";
+
     public static string TimeZone(string v) => Zone().IsMatch(v) ? "cmd alarm set-timezone " + v
         : throw new HalkaException("Give a time zone such as Asia/Dhaka.");
 

@@ -200,6 +200,16 @@
                   <Button Classes="act quiet" Content="{Binding L[apply]}" Command="{Binding ApplyRadioCommand}" />
                 </StackPanel>
                 <Border Height="8" />
+                <TextBlock Classes="h" Text="{Binding L[proxy]}" />
+                <TextBox Name="ProxyBox" Text="{Binding ProxyText}" PlaceholderText="{Binding L[proxyHint]}" AutomationProperties.Name="{Binding L[proxy]}" />
+                <CheckBox Content="{Binding L[proxyZone]}" IsChecked="{Binding ProxyZone}" />
+                <CheckBox Content="{Binding L[proxyRtc]}" IsChecked="{Binding ProxyRtc}" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Button Classes="act" Content="{Binding L[proxyOn]}" Command="{Binding ApplyProxyCommand}" />
+                  <Button Classes="act quiet" Content="{Binding L[proxyOff]}" Command="{Binding RemoveProxyCommand}" />
+                </StackPanel>
+                <TextBlock Classes="note" Text="{Binding ProxyStatus}" />
+                <Border Height="8" />
                 <StackPanel Spacing="8" IsEnabled="{Binding IsRunning}">
                   <TextBlock Classes="h" Text="{Binding L[location]}" />
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">

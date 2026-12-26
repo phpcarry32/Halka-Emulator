@@ -51,6 +51,7 @@ halka setup | doctor | start [--watch] | stop | status | update
 halka install app.apk             halka open com.example.app
 halka sms 01700000000 "Hello"     halka call 01700000000
 halka network 5g                  halka wifi off
+halka proxy host:port:user:password            # time zone and Chrome's WebRTC follow the proxy
 halka gps 23.8103 90.4125         halka battery 20 unplugged
 halka dark on                     halka rotate landscape
 halka setting set system font_scale 1.2
@@ -68,6 +69,8 @@ to Android and the engine. `halka help` lists every command.
 
 ## What it cannot do
 
+- The proxy covers everything that respects Android's proxy setting: browsers, Play Store and most apps. An app that ignores it still uses your PC's address. WebRTC protection works in Chrome only. On a device's very first start the proxy begins a moment after Android is ready.
+- The proxy, with its password, is stored as plain text in Halka's folder in your user profile. Its time zone is looked up at ipwho.is, ipapi.co or ipinfo.io, through the proxy itself.
 - The SIM is simulated. Calls, SMS and network types are for testing and never reach a real mobile operator. 5G mode only removes the speed limit.
 - Google decides about Google accounts. It may still ask for a phone number or refuse a sign-in, and Halka does not hide that it is an emulator.
 - Apps built only for ARM phones may not run.

@@ -47,7 +47,7 @@ jobs:
         if: always()
         run: |
           tail -n 40 /mnt/halka/logs/halka.log | cut -c1-300
-          for f in home app clone; do [ -f out/live/$f.png ] && convert out/live/$f.png -resize 300x -quality 55 out/$f.jpg && echo "JPG $f" && base64 -w 200 out/$f.jpg && echo END; done; true
+          for f in home app rtc clone; do [ -f out/live/$f.png ] && convert out/live/$f.png -resize 300x -quality 55 out/$f.jpg && echo "JPG $f" && base64 -w 200 out/$f.jpg && echo END; done; true
   windows:
     runs-on: windows-latest
     timeout-minutes: 45

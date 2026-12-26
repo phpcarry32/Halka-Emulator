@@ -47,6 +47,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         catch (HalkaException e) { _config = HalkaConfig.DefaultsForThisPc(); _notice = e.Message; _noticeIsError = true; }
         _phase = paths.HasImage(_config.Image) ? Phase.Off : Phase.Setup;
         BuildChoices();
+        ReadProxy();
         RefreshDevices();
         RefreshMacros();
         RefreshKeys();
@@ -271,6 +272,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             await _host.WaitBootAsync(r, WatchdogPolicy.BootLimit, ct);
             Phase = Phase.Running;
+            if (_host.ProxyProblem is { } trouble) Say(trouble, true);
             _ = PollRotationAsync(r, ct);
         }
         catch (HalkaException) when (!ct.IsCancellationRequested)
@@ -367,6 +369,32 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand] Task HangUp() => Try(async () => await Send(ConsoleCommands.HangUp(Number)));
     [RelayCommand] Task ApplyRadio() => Try(async () =>
         await Send([.. ConsoleCommands.Network(Network?.Value ?? "full"), ConsoleCommands.Signal((int)Signal), .. ConsoleCommands.Battery((int)Battery)]));
+    [ObservableProperty] private string _proxyText = "";
+    [ObservableProperty] private string _proxyStatus = "";
+    [ObservableProperty] private bool _proxyZone = true;
+    [ObservableProperty] private bool _proxyRtc = true;
+
+    void ReadProxy()
+    {
+        (ProxyText, ProxyZone, ProxyRtc) = (Config.Proxy ?? "", Config.ProxyTimeZone, Config.ProxyWebRtc);
+        ProxyStatus = Config.Proxy is null ? L["noProxy"] : L["proxySaved"];
+    }
+
+    [RelayCommand] Task ApplyProxy() => SetProxy(ProxyText.Trim() is { Length: > 0 } p ? p : null);
+    [RelayCommand] Task RemoveProxy() => SetProxy(null);
+    Task SetProxy(string? proxy) => Try(async () =>
+    {
+        ProxyStatus = L["proxyTrying"];
+        try
+        {
+            var exit = await Task.Run(() => new ProxyControl(_host).SetAsync(proxy, ProxyZone, ProxyRtc));
+            Config = HalkaConfig.Load(_host.Paths);
+            ReadProxy();
+            if (exit is not null) ProxyStatus = $"{exit.Ip}\n{exit.Place}\n{exit.TimeZone}";
+        }
+        catch (HalkaException e) { Config = HalkaConfig.Load(_host.Paths); ProxyStatus = e.Message; throw; }
+    });
+
     [RelayCommand] Task ApplyLocation() => Try(async () =>
     {
         var p = Location.Split(',', StringSplitOptions.TrimEntries);
@@ -640,6 +668,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     void SaveConfig(HalkaConfig c)
     {
         if (c == Config) return;
+        // The proxy may have been changed from the terminal meanwhile; it must never be undone by another setting.
+        var now = HalkaConfig.Load(_host.Paths);
+        c = c with { Proxy = now.Proxy, ProxyTimeZone = now.ProxyTimeZone, ProxyWebRtc = now.ProxyWebRtc };
         c.Save(_host.Paths);
         Config = c;
     }

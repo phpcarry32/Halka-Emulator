@@ -44,7 +44,10 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
         halka call|hangup <number>          Receive or end a call (simulated)
         halka network <full|5g|4g|3g|edge|2g|off>
         halka signal <0-4>                  Set the signal bars
-        halka proxy <host:port|off>
+        halka proxy                          show the proxy of this device
+        halka proxy <proxy|off>              host:port, host:port:user:password or socks5://user:password@host:port
+                                             The time zone follows the proxy and Chrome's WebRTC cannot go around it.
+                                             Add --keep-timezone or --allow-webrtc to leave either alone.
         halka route <file.gpx> [km/h]       Move along a GPX track
         halka wifi|data|bluetooth|airplane <on|off>
 
@@ -222,7 +225,8 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
             case "key": return await Shell(DeviceCommands.Key(One(a, "key <name>")), ct);
             case "type": return await Shell(DeviceCommands.Text(string.Join(' ', a)), ct);
             case "volume": return await Shell(DeviceCommands.Volume(One(a, "volume <0-100>")), ct);
-            case "proxy": return await Shell(DeviceCommands.Proxy(One(a, "proxy <host:port|off>")), ct);
+            case "proxy": return await ProxyAsync(a, ct);
+            case "proxy-relay": await new ProxyControl(_host).ServeAsync(ct); return 0; // started by Halka itself
             case "timezone": return await Shell(DeviceCommands.TimeZone(One(a, "timezone <Asia/Dhaka>")), ct);
             case "snapshot":
                 if (a.Length is 0 or > 2) throw Usage("snapshot <list|save|load|delete> [name]");
@@ -299,6 +303,26 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
         c = c.With(a[0], a[1]);
         c.Save(paths);
         output.WriteLine($"{a[0]} = {c.Get(a[0])}  (takes effect the next time you start)");
+        return 0;
+    }
+
+    async Task<int> ProxyAsync(string[] a, CancellationToken ct)
+    {
+        const string usage = "proxy [<proxy>|off] [--keep-timezone] [--allow-webrtc]";
+        var options = a.Where(x => x.StartsWith("--")).ToList();
+        var rest = a.Except(options).ToList();
+        if (rest.Count > 1 || options.Except(["--keep-timezone", "--allow-webrtc"]).Any()) throw Usage(usage);
+        var control = new ProxyControl(_host);
+        if (rest.Count == 0)
+        {
+            var c = HalkaConfig.Load(_host.Paths);
+            output.WriteLine(c.Proxy is null ? "No proxy" : $"{ProxySpec.Parse(c.Proxy).Shown}  (time zone {(c.ProxyTimeZone ? "follows it" : "is kept")}, WebRTC {(c.ProxyWebRtc ? "is protected" : "is open")})");
+            return 0;
+        }
+        var off = rest[0] == "off";
+        var exit = await control.SetAsync(off ? null : rest[0], !options.Contains("--keep-timezone"), !options.Contains("--allow-webrtc"), ct);
+        output.WriteLine(off ? "The proxy is off." : exit is null ? "Saved. It is used when this device starts."
+            : $"Connected: {exit.Ip}, {exit.Place}, {exit.TimeZone}");
         return 0;
     }
 
@@ -437,6 +461,7 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
         output.WriteLine("Starting Android ...");
         await _host.WaitBootAsync(run, WatchdogPolicy.BootLimit, ct);
         output.WriteLine($"Ready in {t.Elapsed.TotalSeconds:0} s. adb device: {run.Serial}");
+        if (_host.ProxyProblem is { } trouble) output.WriteLine("Proxy: " + trouble);
         if (!a.Contains("--watch")) return 0;
         output.WriteLine("Watching. Press Ctrl+C to stop watching; Android keeps running.");
         var gaveUp = false;
@@ -472,7 +497,7 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
         }
         await Task.WhenAll(started.Select(async s =>
         {
-            try { await s.Host.WaitBootAsync(s.Run, WatchdogPolicy.BootLimit, ct); lock (output) output.WriteLine($"{s.Name}: ready ({s.Run.Serial})"); }
+            try { await s.Host.WaitBootAsync(s.Run, WatchdogPolicy.BootLimit, ct); lock (output) { output.WriteLine($"{s.Name}: ready ({s.Run.Serial})"); if (s.Host.ProxyProblem is { } p) output.WriteLine($"{s.Name}: {p}"); } }
             catch (HalkaException e) { lock (output) output.WriteLine($"{s.Name}: {e.Message}"); failed = 1; }
         }));
         return failed;

@@ -16,6 +16,10 @@ public sealed record HalkaConfig
     public string Gpu { get; init; } = "host";
     public bool Watchdog { get; init; } = true;
     public bool QuickBoot { get; init; } = true;
+    /// <summary>As typed, see <see cref="ProxySpec"/>. May hold a password, so it is not among <see cref="Keys"/>.</summary>
+    public string? Proxy { get; init; }
+    public bool ProxyTimeZone { get; init; } = true;
+    public bool ProxyWebRtc { get; init; } = true;
     /// <summary>The engine raises anything lower to this, so smaller values would be a false promise.</summary>
     public const int MinRamMb = 2560;
 

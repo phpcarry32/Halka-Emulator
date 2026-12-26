@@ -355,7 +355,7 @@ public class CliTests
         Assert.Equal(0, (await Run(h, "config", "ram", "3072")).Item1);
         Assert.Equal("3072", (await Run(h, "config", "ram")).Item2.Trim());
         Assert.Equal(3, (await Run(h, "status")).Item1);
-        Assert.Contains("0.2.6", (await Run(h, "version")).Item2);
+        Assert.Contains("0.3.0", (await Run(h, "version")).Item2);
     }
 
     [Theory]
@@ -490,4 +490,103 @@ public class QuoteTests
     [InlineData("a b\\", "\"a b\\\\\"")]
     [InlineData("say \"hi\"", "\"say \\\"hi\\\"\"")]
     public void Arguments_survive_windows_quoting(string arg, string quoted) => Assert.Equal(quoted, Detached.Quote(arg));
+}
+
+public class ProxyTests
+{
+    [Theory]
+    [InlineData("1.2.3.4:8080", false, "1.2.3.4", 8080, null, null)]
+    [InlineData("proxy.example.com:8080:me:pa:ss", false, "proxy.example.com", 8080, "me", "pa:ss")]
+    [InlineData("socks5://me:p%40ss@1.2.3.4:1080", true, "1.2.3.4", 1080, "me", "p@ss")]
+    [InlineData("http://me:p@ss@host:1/", false, "host", 1, "me", "p@ss")]
+    public void Reads_every_usual_form(string text, bool socks, string host, int port, string? user, string? password)
+    {
+        var p = ProxySpec.Parse(text);
+        Assert.Equal(new ProxySpec(socks, host, port, user, password), p);
+        if (password is not null) Assert.DoesNotContain(password, p.Shown);
+    }
+
+    [Theory, InlineData("nonsense"), InlineData("host:99999"), InlineData("https://h:1"), InlineData("a b:80"), InlineData("h:1:user"), InlineData("")]
+    public void Refuses_other_text(string text) => Assert.Throws<HalkaException>(() => ProxySpec.Parse(text));
+
+    [Fact]
+    public void Takes_only_real_zones_from_lookups()
+    {
+        Assert.Equal(new ProxyExit("8.8.8.8", "Dhaka, Bangladesh", "Asia/Dhaka"), ProxyControl.Read("""{"ip":"8.8.8.8","city":"Dhaka","country":"Bangladesh","timezone":{"id":"Asia/Dhaka"}}"""));
+        Assert.Equal("Europe/Paris", ProxyControl.Read("""{"ip":"8.8.8.8","city":"Paris","country_name":"France","timezone":"Europe/Paris"}""")!.TimeZone);
+        Assert.Null(ProxyControl.Read("""{"ip":"8.8.8.8","timezone":"Asia/Dhaka; rm -rf /"}"""));
+        Assert.Null(ProxyControl.Read("<html>"));
+        Assert.Contains('/', ProxyControl.LocalZone());
+    }
+
+    /// <summary>A small proxy that wants "me" and "secret", and a web site that only it can find.</summary>
+    static async Task<string> Upstream(System.Net.Sockets.TcpListener l, bool socks)
+    {
+        using var c = await l.AcceptTcpClientAsync();
+        var s = c.GetStream();
+        var b = new byte[4096];
+        string asked;
+        if (socks)
+        {
+            await s.ReadExactlyAsync(b.AsMemory(0, 4)); await s.WriteAsync(new byte[] { 5, 2 });
+            await s.ReadExactlyAsync(b.AsMemory(0, 11));
+            var ok = System.Text.Encoding.ASCII.GetString(b, 2, 9) is "me\u0006secret";
+            await s.WriteAsync(new byte[] { 1, (byte)(ok ? 0 : 1) });
+            if (!ok) return "refused";
+            await s.ReadExactlyAsync(b.AsMemory(0, 5));
+            var n = b[4];
+            await s.ReadExactlyAsync(b.AsMemory(0, n + 2));
+            asked = System.Text.Encoding.ASCII.GetString(b, 0, n);
+            await s.WriteAsync(new byte[] { 5, 0, 0, 1, 0, 0, 0, 0, 0, 0 });
+        }
+        else
+        {
+            var head = System.Text.Encoding.ASCII.GetString(b, 0, await s.ReadAsync(b));
+            asked = head.Split(' ')[1];
+            if (!head.Contains("Basic bWU6c2VjcmV0")) { await s.WriteAsync("HTTP/1.1 407 No\r\n\r\n"u8.ToArray()); return "refused"; }
+            await s.WriteAsync("HTTP/1.1 200 OK\r\n\r\n"u8.ToArray());
+        }
+        var got = await s.ReadAsync(b);
+        await s.WriteAsync(b.AsMemory(0, got));
+        return asked;
+    }
+
+    [Theory, InlineData("http"), InlineData("socks5")]
+    public async Task Relay_logs_in_and_never_goes_around_the_proxy(string kind)
+    {
+        using var up = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        using var near = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        up.Start(); near.Start();
+        int upPort = ((System.Net.IPEndPoint)up.LocalEndpoint).Port, port = ((System.Net.IPEndPoint)near.LocalEndpoint).Port;
+        var text = $"{kind}://me:secret@127.0.0.1:{upPort}";
+        using var end = new CancellationTokenSource();
+        var run = new ProxyRelay("halka", () => ProxySpec.Parse(text)).RunAsync(near, end.Token);
+
+        async Task<string> Ask(string send)
+        {
+            using var c = new System.Net.Sockets.TcpClient();
+            await c.ConnectAsync("127.0.0.1", port);
+            var s = c.GetStream();
+            await s.WriteAsync("CONNECT only.the.proxy.knows:443 HTTP/1.1\r\n\r\n"u8.ToArray());
+            var b = new byte[2048];
+            var answer = System.Text.Encoding.UTF8.GetString(b, 0, await s.ReadAsync(b));
+            if (!answer.Contains("200")) { return answer + System.Text.Encoding.UTF8.GetString(b, 0, await s.ReadAtLeastAsync(b, 2048, false)); }
+            await s.WriteAsync(System.Text.Encoding.UTF8.GetBytes(send));
+            return System.Text.Encoding.UTF8.GetString(b, 0, await s.ReadAsync(b));
+        }
+
+        var asked = Upstream(up, kind == "socks5");
+        Assert.Equal("ping", await Ask("ping"));
+        Assert.StartsWith("only.the.proxy.knows", await asked);
+
+        text = $"{kind}://me:wrong!@127.0.0.1:{upPort}";
+        asked = Upstream(up, kind == "socks5");
+        Assert.Contains("refused the user name or password", await Ask("ping"));
+        Assert.Equal("refused", await asked);
+
+        up.Stop();
+        Assert.Contains("cannot be reached", await Ask("ping"));
+        await end.CancelAsync();
+        await run;
+    }
 }
