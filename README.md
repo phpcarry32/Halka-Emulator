@@ -16,7 +16,7 @@ Halka is a small front end for Google's official Android Emulator engine.
    (about 3 GB for Android 17 with Google Play, about 1.6 GB without Google).
 3. Press **Start**.
 
-You need 64-bit Windows 10 or 11, 8 GB RAM or more, about 15 GB of free disk space, and virtualization turned on.
+Halka is for Windows only. You need 64-bit Windows 10 or 11, 8 GB RAM or more, about 15 GB of free disk space, and virtualization turned on.
 `halka doctor` checks these for you.
 
 ## Choose your Android
