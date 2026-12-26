@@ -54,8 +54,9 @@ jobs:
     env:
       AVALONIA_TELEMETRY_OPTOUT: 1
       DOTNET_CLI_TELEMETRY_OPTOUT: 1
-      # Many people have a space in their user name.
-      HALKA_HOME: 'C:\halka home'
+      # Many people have a space in their user name. D: because C: of these machines sometimes writes only 12 MB/s;
+      # Android then waits for the disk for up to a minute and may restart itself, which says nothing about Halka.
+      HALKA_HOME: 'D:\halka home'
     defaults:
       run:
         shell: bash
