@@ -393,7 +393,6 @@ public sealed class EmulatorHost(HalkaPaths paths)
         return string.Join('\n', r.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries).TakeLast(lines));
     }
 
-    /// <summary>Resident memory of this device's engine process.</summary>
     /// <summary>The engine starts with a little less priority than the programs in use. The phone that is in use itself gets as much as they do.</summary>
     public void Prefer(bool inUse)
     {
@@ -402,6 +401,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
         catch (Exception e) when (e is ArgumentException or InvalidOperationException or Win32Exception) { }
     }
 
+    /// <summary>Resident memory of this device's engine process.</summary>
     public long MemoryBytes()
     {
         if (Current() is not { } r || Discovery.Find(paths, r.GrpcPort) is not { } d) return 0;
@@ -556,8 +556,28 @@ public sealed class EmulatorHost(HalkaPaths paths)
         return pull.Code == 0 ? file : throw new HalkaException("Could not copy the recording. " + pull.Error);
     }
 
+    /// <summary>No run file means that someone stopped it on purpose; one without a process means that it crashed.</summary>
+    public bool WasStopped => !File.Exists(paths.RunFile);
+
+    /// <summary>
+    /// A busy PC, or another program that restarted adb, can make a healthy phone look dead. Restarting it then would
+    /// throw away what the person is doing, so the connection is renewed and Android gets a second, longer chance.
+    /// </summary>
+    async Task<bool> IsAliveAsync(RunInfo r, CancellationToken ct)
+    {
+        if (await IsBootedAsync(r, ct)) return true;
+        try
+        {
+            await StartAdbServerAsync(ct);
+            await Shell.RunAsync(paths.AdbExe, ["reconnect", "offline"], TimeSpan.FromSeconds(10), Env, ct);
+            await Task.Delay(2000, ct);
+            return (await AdbAsync(r, TimeSpan.FromSeconds(25), ct, "shell", "getprop", "sys.boot_completed")).Text == "1";
+        }
+        catch (HalkaException) { return false; }
+    }
+
     /// <summary>Runs until cancelled, restarting the device when it stops answering.</summary>
-    public async Task WatchAsync(HalkaConfig config, bool embedded, Action<WatchdogAction> onAction, CancellationToken ct)
+    public async Task WatchAsync(bool embedded, Action<WatchdogAction> onAction, CancellationToken ct)
     {
         var policy = new WatchdogPolicy();
         var flushed = Stopwatch.StartNew();
@@ -565,20 +585,25 @@ public sealed class EmulatorHost(HalkaPaths paths)
         {
             await Task.Delay(TimeSpan.FromSeconds(5), ct);
             var r = Current();
-            // No run file means someone stopped it on purpose; a run file without a process means it crashed.
-            if (r is null && !File.Exists(paths.RunFile)) return;
-            var action = policy.Observe(r is not null && await IsBootedAsync(r, ct), DateTimeOffset.UtcNow);
+            if (r is null && WasStopped)
+            {
+                // A snapshot that does not wake up is started again from elsewhere; that leaves a short gap.
+                await Task.Delay(TimeSpan.FromSeconds(6), ct);
+                if (WasStopped) return;
+                continue;
+            }
+            var action = policy.Observe(r is not null && await IsAliveAsync(r, ct), DateTimeOffset.UtcNow);
             if (action == WatchdogAction.None)
             {
                 // Then a crash or a power cut costs a minute of work at most.
                 if (r is not null && flushed.Elapsed > TimeSpan.FromMinutes(1)) { await FlushAsync(r, ct); flushed.Restart(); }
                 continue;
             }
-            if (!File.Exists(paths.RunFile)) return;
+            if (WasStopped) return;
             if (action == WatchdogAction.Restart)
             {
                 if (r is not null) Kill(r); else File.Delete(paths.RunFile);
-                Start(config, embedded);
+                Start(HalkaConfig.Load(paths), embedded);
             }
             onAction(action);
             if (action == WatchdogAction.GiveUp) return;

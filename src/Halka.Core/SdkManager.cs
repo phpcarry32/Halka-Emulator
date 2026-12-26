@@ -236,6 +236,10 @@ public sealed class SdkManager(HalkaPaths paths, HttpClient http)
             }
         }
 
+        // adb stays in the background after the last phone is off, and Windows does not let go of a program that runs.
+        if (target == Path.GetDirectoryName(paths.AdbExe) && File.Exists(paths.AdbExe))
+            try { Shell.RunAsync(paths.AdbExe, ["kill-server"], TimeSpan.FromSeconds(10), ct: ct).GetAwaiter().GetResult(); Thread.Sleep(500); }
+            catch (Exception e) when (e is HalkaException or System.ComponentModel.Win32Exception) { }
         if (Directory.Exists(old)) Directory.Delete(old, true);
         if (Directory.Exists(target)) Directory.Move(target, old);
         try { Directory.Move(staging, target); }

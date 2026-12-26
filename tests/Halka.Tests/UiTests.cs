@@ -40,7 +40,7 @@ public class UiTests
                 Dispatcher.UIThread.RunJobs();
                 using var frame = w.CaptureRenderedFrame();
                 Assert.NotNull(frame);
-                if (Environment.GetEnvironmentVariable("HALKA_SHOTS") is { Length: > 0 } dir) frame.Save(Path.Combine(dir, name + ".png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+                if (Environment.GetEnvironmentVariable("HALKA_SHOTS") is { Length: > 0 } dir && name != "") frame.Save(Path.Combine(dir, name + ".png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
                 check?.Invoke(vm, w);
                 w.DataContext = null;
                 w.Close();
@@ -69,6 +69,27 @@ public class UiTests
         vm.IsDownloading = true;
         vm.ShowProgress(new(SetupStage.Downloading, Play.Package, 432_000_000, 2_466_342_817));
     }, (vm, _) => Assert.Contains("432 / 2466 MB", vm.SetupLine));
+
+    [Fact]
+    public Task A_setting_leaves_what_the_terminal_changed() => Render("", (vm, _) =>
+    {
+        HalkaConfig.Load(vm.Paths).With("cores", "6").Save(vm.Paths);
+        vm.Ram = vm.Rams.First(r => r.Value == "4096");
+        Assert.Equal((4096, 6), (HalkaConfig.Load(vm.Paths).RamMb, HalkaConfig.Load(vm.Paths).Cores));
+    });
+
+    [Fact]
+    public Task Keys_are_let_go_when_the_window_loses_the_keyboard() => Render("", (vm, _) =>
+    {
+        vm.KeyStep = 1;
+        vm.PickSpot(0.5, 0.5);
+        vm.MappedKey("W", true);
+        vm.Phase = Phase.Running;
+        Assert.True(vm.MappedKey("W", true));
+        Assert.True(vm.HoldsKeys);
+        vm.ReleaseKeys();
+        Assert.False(vm.HoldsKeys);
+    });
 
     [Fact]
     public Task The_icon_next_to_the_clock_hides_and_shows() => Session.Dispatch(() =>

@@ -73,7 +73,7 @@ public partial class MainWindow : Window
         Opened += (_, _) => FitScreen();
         // The phone in use gets the PC's full attention; one in the background makes room for the other programs.
         Activated += (_, _) => GiveWay();
-        Deactivated += (_, _) => GiveWay();
+        Deactivated += (_, _) => { GiveWay(); if (DataContext is MainViewModel vm) vm.ReleaseKeys(); };
         _settle.Tick += (_, _) => { if (!MouseIsDown()) { _settle.Stop(); Settle(); } };
         SizeChanged += (_, _) => { ShapeStage(); _settle.Stop(); _settle.Start(); };
     }
@@ -397,7 +397,7 @@ public partial class MainWindow : Window
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         base.OnClosing(e);
-        if (_closing || DataContext is not MainViewModel { IsLive: true } vm) return;
+        if (_closing || DataContext is not MainViewModel { Phase: Phase.Booting or Phase.Running or Phase.Stopping } vm) return;
         // Let Android save its snapshot first so the next start is quick.
         e.Cancel = true;
         _closing = true;

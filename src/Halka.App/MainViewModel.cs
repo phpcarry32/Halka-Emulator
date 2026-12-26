@@ -241,7 +241,20 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public Task StartAsync() => InitAsync(true);
 
-    async Task StartNowAsync() => await AttachAsync(await Task.Run(() => _host.Start(Config, embedded: true)));
+    async Task StartNowAsync()
+    {
+        ReadConfig();
+        await AttachAsync(await Task.Run(() => _host.Start(Config, embedded: true)));
+    }
+
+    /// <summary>The settings may have been changed from the terminal since this window opened.</summary>
+    void ReadConfig()
+    {
+        Config = HalkaConfig.Load(_host.Paths);
+        _building = true;
+        (Gpu, Ram, Cores) = (Gpus.FirstOrDefault(g => g.Value == Config.Gpu), Rams.FirstOrDefault(x => x.Value == Config.RamMb.ToString()), CoreChoices.FirstOrDefault(x => x.Value == Config.Cores.ToString()));
+        _building = false;
+    }
 
     [RelayCommand]
     Task TogglePower() => Try(async () =>
@@ -250,11 +263,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
         else if (IsLive) await ShutDownAsync();
     });
 
-    public void InUse(bool inUse) => _ = Task.Run(() => _host.Prefer(inUse));
+    volatile bool _inUse = true;
+    public void InUse(bool inUse) { _inUse = inUse; _ = Task.Run(() => _host.Prefer(inUse)); }
 
-    public async Task ShutDownAsync()
+    Task _stopping = Task.CompletedTask;
+    /// <summary>Whoever asks while the phone is already stopping waits for that same stop.</summary>
+    public Task ShutDownAsync() => IsLive ? _stopping = StopNowAsync() : _stopping;
+
+    async Task StopNowAsync()
     {
-        if (!IsLive) return;
         Phase = Phase.Stopping;
         EndSession();
         try { await _host.StopAsync(); }
@@ -276,6 +293,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             await _host.WaitBootAsync(r, WatchdogPolicy.BootLimit, ct);
+            // Turned off in the very last moment of the start: it must not come back as "running".
+            ct.ThrowIfCancellationRequested();
             Phase = Phase.Running;
             if (_host.Trouble is { } trouble) Say(trouble, true);
             _ = PollRotationAsync(r, ct);
@@ -287,7 +306,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             Phase = Phase.Off;
             throw;
         }
-        if (Config.Watchdog) _ = Try(() => _host.WatchAsync(Config, true, a => Dispatcher.UIThread.Post(() => OnWatchdog(a, session)), ct));
+        if (Config.Watchdog) _ = Try(() => _host.WatchAsync(true, a => Dispatcher.UIThread.Post(() => OnWatchdog(a, session)), ct));
     }
 
     void OnWatchdog(WatchdogAction a, CancellationTokenSource session)
@@ -306,7 +325,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         Phase = Phase.Booting;
         Disconnected?.Invoke();
         Connected?.Invoke(again, session.Token);
-        _ = Try(async () => { await _host.WaitBootAsync(again, WatchdogPolicy.BootLimit, session.Token); Phase = Phase.Running; });
+        _ = Try(async () => { await _host.WaitBootAsync(again, WatchdogPolicy.BootLimit, session.Token); session.Token.ThrowIfCancellationRequested(); Phase = Phase.Running; });
     }
 
     /// <summary>0 to 3 quarter turns, as Android reports them. Apps such as games turn the screen on their own.</summary>
@@ -324,7 +343,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
                     if (res.Text.Length > 0 && char.IsDigit(res.Text[^1])) Rotation = res.Text[^1] - '0';
                 }
                 catch (HalkaException) { }
-                await Task.Delay(1500, ct);
+                // Each look costs a little on both sides, so a phone in the background is asked less often.
+                await Task.Delay(_inUse ? 1500 : 6000, ct);
             }
         }
         catch (OperationCanceledException) { }
@@ -332,13 +352,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     async Task PollMemoryAsync(CancellationToken ct)
     {
+        var gone = 0;
         while (!ct.IsCancellationRequested)
         {
             var m = await Task.Run(_host.MemoryBytes, CancellationToken.None);
             if (ct.IsCancellationRequested) return;
             MemoryBytes = m;
-            // If the device vanished and nothing is watching it, show that it is off.
-            if (IsRunning && !Config.Watchdog && _host.Current() is null) { EndSession(); Phase = Phase.Off; return; }
+            // Stopped from the terminal, or gone with nobody watching it: show that it is off. A restart takes a moment, so look more than once.
+            gone = IsRunning && _host.Current() is null && (!Config.Watchdog || _host.WasStopped) ? gone + 1 : 0;
+            if (gone == 3) { EndSession(); Phase = Phase.Off; _fleet.NotifyChanged(); return; }
             try { await Task.Delay(2000, ct); } catch (OperationCanceledException) { return; }
         }
     }
@@ -347,13 +369,17 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>Installs apps and copies every other file to the device's Download folder.</summary>
     public Task TakeFilesAsync(IReadOnlyList<string> files) => Try(async () =>
     {
+        var problems = new List<string>();
         foreach (var f in files.Where(File.Exists))
         {
             var app = EmulatorHost.Installable.Contains(Path.GetExtension(f).ToLowerInvariant());
             Hold($"{L["installing"]}: {Path.GetFileName(f)}");
-            if (app) await _host.InstallApkAsync(f); else await _host.PushAsync(f);
+            // One file that cannot be used must not hold up the others.
+            try { if (app) await _host.InstallApkAsync(f); else await _host.PushAsync(f); }
+            catch (HalkaException e) { problems.Add($"{Path.GetFileName(f)}: {e.Message}"); continue; }
             Say($"{L[app ? "installed" : "copied"]}: {Path.GetFileName(f)}");
         }
+        if (problems.Count > 0) throw new HalkaException(string.Join('\n', problems));
     });
 
     void Hold(string text) { Say(text); _noticeTimer?.Cancel(); }
@@ -648,6 +674,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
         return true;
     }
 
+    public bool HoldsKeys => _held.Count > 0;
+    /// <summary>The window lost the keyboard: it will never hear that these keys were let go, so lift their fingers now.</summary>
+    public void ReleaseKeys() { foreach (var k in _held.Keys.ToList()) MappedKey(k, false); }
+
     // ---- settings ----
     public List<Choice> Networks { get; } = [];
     public List<Choice> Gpus { get; } = [];
@@ -670,20 +700,17 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _building = false;
     }
 
-    void SaveConfig(HalkaConfig c)
-    {
-        if (c == Config) return;
-        // The proxy may have been changed from the terminal meanwhile; it must never be undone by another setting.
-        var now = HalkaConfig.Load(_host.Paths);
-        c = c with { Proxy = now.Proxy, ProxyTimeZone = now.ProxyTimeZone, ProxyWebRtc = now.ProxyWebRtc };
-        c.Save(_host.Paths);
-        Config = c;
-    }
-
     void Set(string key, string? value)
     {
         if (_building || value is null) return;
-        try { SaveConfig(Config.With(key, value)); }
+        try
+        {
+            // Other settings and the proxy may have been changed from the terminal meanwhile; only this one is touched.
+            var now = HalkaConfig.Load(_host.Paths);
+            var next = now.With(key, value);
+            if (next != now) next.Save(_host.Paths);
+            Config = next;
+        }
         catch (Exception e) when (e is HalkaException or IOException or UnauthorizedAccessException) { Say(e.Message, true); }
     }
 

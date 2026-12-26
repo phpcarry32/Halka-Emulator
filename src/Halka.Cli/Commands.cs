@@ -476,13 +476,13 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
         output.WriteLine("Starting Android ...");
         await _host.WaitBootAsync(run, WatchdogPolicy.BootLimit, ct);
         output.WriteLine($"Ready in {t.Elapsed.TotalSeconds:0} s. adb device: {run.Serial}");
-        if (_host.Trouble is { } trouble) output.WriteLine("Proxy: " + trouble);
+        if (_host.Trouble is { } trouble) output.WriteLine(trouble);
         if (!a.Contains("--watch")) return 0;
         output.WriteLine("Watching. Press Ctrl+C to stop watching; Android keeps running.");
         var gaveUp = false;
         try
         {
-            await _host.WatchAsync(config, hidden, x =>
+            await _host.WatchAsync(hidden, x =>
             {
                 gaveUp = x == WatchdogAction.GiveUp;
                 output.WriteLine($"{DateTime.Now:HH:mm:ss} " + (gaveUp

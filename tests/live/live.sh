@@ -138,6 +138,13 @@ halka start > /dev/null & sleep 2
 LIMIT=60 check "stop while starting" Stopped halka stop
 wait
 LIMIT=300 check "third start" Ready halka start
+# Another program restarts adb while Halka watches: the phone is healthy and must not be started again.
+cp "$HALKA_HOME/run/halka.json" "$out/run-before.json"
+timeout 50 halka start --watch > "$out/watch.txt" 2>&1 & watch=$!
+for i in 1 2 3 4; do sleep 9; "$HALKA_HOME/sdk/platform-tools/adb" kill-server > /dev/null 2>&1 || true; done
+wait $watch
+check "watching" Watching cat "$out/watch.txt"
+check "healthy phone is left alone" same bash -c "cmp '$HALKA_HOME/run/halka.json' '$out/run-before.json' && ! grep -q restarted '$out/watch.txt' && echo same"
 # The worst case: the engine dies without a word. What was copied since the last stop must still be there.
 echo precious > "$out/note2.txt"; halka push "$out/note2.txt" > /dev/null
 if [ -r /proc/meminfo ] && command -v pkill > /dev/null; then pkill -9 qemu-system; else taskkill /F /IM qemu-system-x86_64.exe; fi
