@@ -1,6 +1,7 @@
 **Windows only** (64-bit Windows 10 or 11). An early version. Download `HalkaEmulator-win-Setup.exe` and open it; nothing else is needed. Later versions arrive inside Halka itself (Settings, Check for updates).
 
 - Halka has an icon next to the clock: a click shows Halka, a right click can hide it while Android keeps running, start or stop Android, update, or quit
+- Stopping a phone that is slow or still starting is quicker, and never brings back an older state
 - Opening Halka again shows the one that is already running
 
 The installer is not signed yet, so Windows may warn: choose More info, then Run anyway. Android itself is downloaded from Google after you accept its license.

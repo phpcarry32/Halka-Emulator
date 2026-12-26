@@ -206,15 +206,17 @@ public sealed class EmulatorHost(HalkaPaths paths)
         // Android keeps new files in memory for a while. Written out first, they survive whatever happens next.
         // Without this only the quick-start snapshot holds them, and a clone or a fresh start would find empty files.
         var wasUp = false;
-        for (var i = 0; i < 2; i++)
-            try
+        try
+        {
+            // Asked first, so that stopping a phone that is still starting does not take minutes.
+            if ((await AdbAsync(r, TimeSpan.FromSeconds(10), ct, "shell", "echo up")).Text == "up")
             {
-                if ((await AdbAsync(r, TimeSpan.FromSeconds(60), ct, "shell", "sync && echo written")).Text != "written") break;
                 wasUp = true;
-                File.WriteAllText(paths.WrittenFile, "");
-                break;
+                if ((await AdbAsync(r, TimeSpan.FromSeconds(60), ct, "shell", "sync && echo written")).Text == "written") File.WriteAllText(paths.WrittenFile, "");
             }
-            catch (HalkaException) { }
+        }
+        // No answer in time is not a no: Android may be up and only slow. Taken as up, nothing it did can be lost.
+        catch (HalkaException) { wasUp = true; }
         // An engine that has only just started does not listen yet, so ask again for a while.
         var asked = false;
         for (var i = 0; i < 15 && !asked && Current() is not null; i++)
