@@ -644,7 +644,7 @@ public class ImageTests
             d.SetImage("halka", AndroidImage.Recommended);
             Assert.Equal(AndroidImage.Recommended, HalkaConfig.Load(p).Image);
             Avd.Write(p, HalkaConfig.Load(p));
-            Assert.Contains("image.sysdir.1=system-images/android-37.2/google_apis_playstore/x86_64/", File.ReadAllText(Path.Combine(p.AvdDir, "config.ini")));
+            Assert.Contains("image.sysdir.1=system-images/android-37.2/google_apis_playstore/" + Machine.Abi + "/", File.ReadAllText(Path.Combine(p.AvdDir, "config.ini")));
             Assert.Contains("your data", Assert.Throws<HalkaException>(() => d.SetImage("halka", AndroidImage.Original)).Message);
             var copy = d.Clone("halka");
             Assert.Equal(AndroidImage.Recommended, HalkaConfig.Load(p.For(copy)).Image);

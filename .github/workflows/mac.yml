@@ -27,8 +27,8 @@ jobs:
           global-json-file: global.json
       - run: sw_vers; sysctl -n machdep.cpu.brand_string hw.memsize hw.ncpu kern.hv_support || true
       - run: dotnet test tests/Halka.Tests
-      - run: dotnet tool install -g vpk --version 1.2.161
-      - run: ./build-mac.sh; ls -la dist/mac
+      - if: ${{ !cancelled() }}
+        run: dotnet tool install -g vpk --version 1.2.161; ./build-mac.sh; ls -la dist/mac
       - name: Install and open it
         if: always()
         run: |
@@ -48,6 +48,7 @@ jobs:
           cp -R "$app" /tmp/q.app; xattr -w com.apple.quarantine "0081;0;Safari;" /tmp/q.app; spctl -a -vv /tmp/q.app
           true
       - name: Real Android
+        if: ${{ !cancelled() }}
         run: |
           brew install coreutils gnu-sed grep bash > /dev/null 2>&1
           export PATH="$(brew --prefix)/opt/coreutils/libexec/gnubin:$(brew --prefix)/opt/gnu-sed/libexec/gnubin:$(brew --prefix)/opt/grep/libexec/gnubin:$(brew --prefix)/bin:$PATH"
