@@ -3,7 +3,7 @@ name: real android
 on:
   workflow_dispatch:
   push:
-    paths: ['src/**', 'tests/live/**', '.github/workflows/android.yml']
+    paths: ['src/Halka.Core/**', 'src/Halka.Cli/**', 'tests/live/**', '.github/workflows/android.yml']
 permissions:
   contents: read
 jobs:
@@ -40,8 +40,25 @@ jobs:
         run: |
           tail -n 40 /mnt/halka/logs/halka.log | cut -c1-300
           for f in home app clone; do [ -f out/live/$f.png ] && convert out/live/$f.png -resize 300x -quality 55 out/$f.jpg && echo "JPG $f" && base64 -w 200 out/$f.jpg && echo END; done; true
-  windows-acceleration:
+  windows:
     runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      AVALONIA_TELEMETRY_OPTOUT: 1
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      # Many people have a space in their user name.
+      HALKA_HOME: 'C:\halka home'
+    defaults:
+      run:
+        shell: bash
     steps:
-      - shell: pwsh
-        run: (Get-CimInstance Win32_ComputerSystem).HypervisorPresent; Get-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform | Select-Object FeatureName, State
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: |
+          dotnet publish src/Halka.Cli -c Release -o out/cli
+          mkdir -p out/live && curl -sSfL -o out/live/app.apk https://f-droid.org/F-Droid.apk
+      - run: tests/live/live.sh out/cli out/live 14 light
+      - if: always()
+        run: tail -n 40 "$HALKA_HOME/logs/halka.log" | cut -c1-300
