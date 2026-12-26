@@ -36,7 +36,8 @@ jobs:
             cp dist/installer/HalkaEmulator-win-Setup.exe dist/installer/HalkaEmulator-win-Portable.zip dist/installer/*.nupkg dist/installer/releases.win.json out/
           else
             ./build-mac.sh
-            cp dist/mac/*-Setup.pkg dist/mac/*-Portable.zip dist/mac/*.nupkg dist/mac/releases.*.json out/
+            # Not the .zip: it loses signatures on the way, and macOS would call the program damaged.
+            cp dist/mac/*-Setup.pkg dist/mac/*.nupkg dist/mac/releases.*.json out/
           fi
       - uses: actions/upload-artifact@v4
         with:

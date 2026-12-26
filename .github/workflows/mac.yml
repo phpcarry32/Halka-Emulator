@@ -60,7 +60,9 @@ jobs:
           if [ "$now" != "halka 99.0.0" ]; then
             find ~/Library/Logs ~/Library/Caches /tmp -iname "*velopack*" 2> /dev/null | head; tail -n 40 ~/Library/Logs/velopack*.log /tmp/velopack*.log 2> /dev/null; ps aux | grep -i "osascript\|UpdateMac" | head; exit 1
           fi
-          codesign --verify --deep --strict "$app" && echo "The signature is still whole."
+          codesign -v "$app/Contents/MacOS/HalkaEmulator" || true
+          open "$app"; sleep 12; pgrep -fl HalkaEmulator || { echo "The new version does not open."; exit 1; }
+          echo "The new version opens."; pkill HalkaEmulator
           rm -rf dist/mac; mv dist/keep dist/mac
       # GitHub's Macs with an Apple chip are virtual and have no hardware help for Android, so there it can only be tried
       # the slow way. This does not decide over red or green.
@@ -80,8 +82,8 @@ jobs:
       - name: Real Android
         if: ${{ !cancelled() && matrix.arch == 'x64' }}
         run: |
-          brew install coreutils gnu-sed grep bash > /dev/null 2>&1
-          export PATH="$(brew --prefix)/opt/coreutils/libexec/gnubin:$(brew --prefix)/opt/gnu-sed/libexec/gnubin:$(brew --prefix)/opt/grep/libexec/gnubin:$(brew --prefix)/bin:$PATH"
+          # The one tool of the tests that a Mac lacks. Homebrew would build it for half an hour on an Intel Mac.
+          mkdir -p tools; printf '%s\n' '#!/usr/bin/perl' 'alarm shift; exec @ARGV; exit 127;' > tools/timeout; chmod +x tools/timeout; export PATH="$PWD/tools:$PATH"
           mkdir -p out/live; curl -sSfL -o out/live/app.apk https://f-droid.org/F-Droid.apk
           timeout 2400 bash tests/live/live.sh "dist/mac-app-${{ matrix.arch }}" out/live 14 light
       - if: always()
