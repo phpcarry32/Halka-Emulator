@@ -19,7 +19,7 @@ public sealed class Strings
         ["download"] = "Download and install", ["cancel"] = "Pause",
         ["stageDownloading"] = "Downloading", ["stageVerifying"] = "Verifying", ["stageExtracting"] = "Unpacking", ["stageDone"] = "Ready",
         ["Emulator"] = "Engine", ["PlatformTools"] = "Connection tools", ["SystemImage"] = "Android 14",
-        ["dropHint"] = "Drop an APK file here to install it",
+        ["dropHint"] = "Once Android is running, drop an APK file on this window to install it.",
         ["installing"] = "Installing", ["installed"] = "Installed", ["saved"] = "Saved", ["sent"] = "Sent",
         ["simNote"] = "A simulated SIM for testing. Calls and SMS never reach a real carrier.",
         ["number"] = "Number", ["message"] = "Message", ["sendSms"] = "Send SMS", ["call"] = "Call", ["hangup"] = "End call",

@@ -52,7 +52,7 @@ public partial class MainViewModel : ObservableObject
 
     public IBrush StatusBrush => new SolidColorBrush(Color.Parse(Phase switch
     {
-        Phase.Running => "#0B8A5F", Phase.Booting or Phase.Stopping => "#E09A00", _ => "#9BA79F",
+        Phase.Running => "#5FD6A4", Phase.Booting or Phase.Stopping => "#F2B632", _ => "#CFE0D8",
     }));
 
     public Strings L { get; } = new();

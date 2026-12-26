@@ -1,47 +1,36 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="using:Halka.App"
         x:Class="Halka.App.MainWindow" x:DataType="local:MainViewModel"
-        Title="Halka Emulator" Icon="avares://HalkaEmulator/Assets/halka.ico" Width="430" Height="704" MinWidth="350" MinHeight="560"
+        Title="Halka Emulator" Icon="avares://HalkaEmulator/Assets/halka.ico" Width="446" Height="700" MinWidth="350" MinHeight="560"
         WindowDecorations="None" Background="Transparent" TransparencyLevelHint="Transparent"
         WindowStartupLocation="CenterScreen">
-  <Border Name="Root" CornerRadius="14" ClipToBounds="True" Background="{StaticResource Shell}">
-    <Grid ColumnDefinitions="*,52,Auto" RowDefinitions="38,*">
-
-      <!-- drag strip -->
-      <Grid Name="Strip" Grid.ColumnSpan="3" ColumnDefinitions="*,Auto,Auto" Background="Transparent">
-        <StackPanel Orientation="Horizontal" Spacing="8" Margin="14,0" VerticalAlignment="Center" IsHitTestVisible="False">
-          <TextBlock Text="Halka" FontWeight="SemiBold" />
-          <Ellipse Width="7" Height="7" Fill="{Binding StatusBrush}" VerticalAlignment="Center" />
-          <TextBlock Classes="note" Text="{Binding StatusText}" VerticalAlignment="Center" />
-        </StackPanel>
-        <Button Grid.Column="1" Classes="tool chrome" Click="OnMinimize" ToolTip.Tip="{Binding L[minimize]}" AutomationProperties.Name="{Binding L[minimize]}">
-          <Border Width="12" Height="1.7" CornerRadius="1" Background="{StaticResource Ink}" />
-        </Button>
-        <Button Grid.Column="2" Classes="tool chrome" Margin="0,0,8,0" Click="OnClose" ToolTip.Tip="{Binding L[close]}" AutomationProperties.Name="{Binding L[close]}">
-          <Path Classes="icon" Width="11" Height="11" Data="{StaticResource Icon.x}" />
-        </Button>
-      </Grid>
+  <Border Name="Root" CornerRadius="16" ClipToBounds="True" Background="{StaticResource Deep}">
+    <Grid ColumnDefinitions="*,52,Auto">
 
       <!-- screen -->
-      <Border Grid.Row="1" Margin="8,0,0,8" CornerRadius="10" ClipToBounds="True" Background="{StaticResource Deep}">
-        <Panel>
+      <Panel Name="Stage" ClipToBounds="True" Background="{StaticResource Deep}">
           <Image Name="Screen" Stretch="Uniform" IsVisible="{Binding IsLive}" Focusable="True" />
 
           <!-- off / starting -->
-          <Grid RowDefinitions="*,Auto" Margin="26,0,26,26" IsVisible="{Binding ShowPlaceholder}">
-            <StackPanel VerticalAlignment="Center">
-              <TextBlock Text="halka" FontSize="88" FontWeight="SemiBold" Foreground="White" />
-              <TextBlock Text="{Binding Facts}" Foreground="{StaticResource Mist}" TextWrapping="Wrap" />
+          <Panel IsVisible="{Binding ShowPlaceholder}">
+            <Path Name="Feather" Data="{StaticResource Art.feather}" Stretch="Uniform" Height="500" HorizontalAlignment="Right" VerticalAlignment="Top"
+                  Margin="0,-34,-46,0" Stroke="{StaticResource Sun}" StrokeThickness="1.5" StrokeLineCap="Round" IsHitTestVisible="False" />
+            <StackPanel VerticalAlignment="Bottom" Margin="28,0,28,28">
+              <TextBlock Text="halka" FontSize="80" FontWeight="SemiBold" Foreground="White" Margin="-4,0,0,-26" IsHitTestVisible="False" />
+              <TextBlock Text="{Binding Facts}" Foreground="{StaticResource Mist}" TextWrapping="Wrap" IsHitTestVisible="False" />
+              <Panel Height="46" Margin="0,22,0,12">
+                <Button Classes="main" Command="{Binding TogglePowerCommand}" IsVisible="{Binding IsOff}" Content="{Binding L[start]}" />
+                <StackPanel IsVisible="{Binding IsBusy}" VerticalAlignment="Center" Spacing="8">
+                  <TextBlock Text="{Binding StatusText}" Foreground="White" />
+                  <ProgressBar IsIndeterminate="True" Height="3" MinHeight="3" Foreground="{StaticResource Sun}" Background="#24463A" />
+                </StackPanel>
+              </Panel>
+              <TextBlock Text="{Binding L[dropHint]}" FontSize="13" Foreground="{StaticResource Mist}" TextWrapping="Wrap" IsHitTestVisible="False" />
             </StackPanel>
-            <StackPanel Grid.Row="1" Spacing="14">
-              <Button Classes="main" Command="{Binding TogglePowerCommand}" IsVisible="{Binding IsOff}" Content="{Binding L[start]}" />
-              <ProgressBar IsIndeterminate="True" Height="3" MinHeight="3" Foreground="{StaticResource Sun}" Background="#24463A" IsVisible="{Binding IsBusy}" />
-              <TextBlock Text="{Binding L[dropHint]}" FontSize="13" Foreground="{StaticResource Mist}" TextAlignment="Center" TextWrapping="Wrap" />
-            </StackPanel>
-          </Grid>
+          </Panel>
 
           <!-- first-time setup -->
-          <Grid RowDefinitions="Auto,*,Auto" Margin="22" IsVisible="{Binding IsSetup}">
+          <Grid RowDefinitions="Auto,*,Auto" Margin="28" IsVisible="{Binding IsSetup}">
             <StackPanel Spacing="4">
               <TextBlock Text="{Binding L[setupTitle]}" FontSize="24" FontWeight="SemiBold" Foreground="White" />
               <TextBlock Text="{Binding L[setupBody]}" Foreground="{StaticResource Mist}" TextWrapping="Wrap" />
@@ -84,24 +73,28 @@
                   <Style Selector="SelectableTextBlock.error"><Setter Property="Foreground" Value="{StaticResource Alert}" /></Style>
                 </SelectableTextBlock.Styles>
               </SelectableTextBlock>
-              <Button Grid.Column="1" Classes="tool chrome" Command="{Binding DismissNoticeCommand}" AutomationProperties.Name="OK">
+              <Button Grid.Column="1" Classes="tool chrome" Command="{Binding DismissNoticeCommand}" Foreground="{StaticResource Ink}" AutomationProperties.Name="Dismiss">
                 <Path Classes="icon" Width="10" Height="10" Data="{StaticResource Icon.x}" />
               </Button>
             </Grid>
           </Border>
-        </Panel>
-      </Border>
+      </Panel>
 
       <!-- tool rail -->
-      <Grid Grid.Row="1" Grid.Column="1" RowDefinitions="Auto,*,Auto" Margin="6,0,6,8">
-        <StackPanel Spacing="4">
+      <Grid Name="Rail" Grid.Column="1" RowDefinitions="Auto,*,Auto" Background="{StaticResource Rail}">
+        <StackPanel Spacing="4" Margin="6,8">
+          <Button Classes="tool chrome" Click="OnClose" ToolTip.Tip="{Binding L[close]}" AutomationProperties.Name="{Binding L[close]}">
+            <Path Classes="icon" Width="11" Height="11" Data="{StaticResource Icon.x}" />
+          </Button>
+          <Button Classes="tool chrome" Margin="0,0,0,18" Click="OnMinimize" ToolTip.Tip="{Binding L[minimize]}" AutomationProperties.Name="{Binding L[minimize]}">
+            <Border Width="12" Height="1.7" CornerRadius="1" Background="{Binding $parent[Button].Foreground}" />
+          </Button>
           <Button Classes="tool" Command="{Binding TogglePowerCommand}" ToolTip.Tip="{Binding L[start]}" AutomationProperties.Name="{Binding L[start]}" IsVisible="{Binding !IsLive}" IsEnabled="{Binding IsOff}">
             <Path Classes="icon" Data="{StaticResource Icon.power}" />
           </Button>
-          <Button Classes="tool" Command="{Binding TogglePowerCommand}" Foreground="{StaticResource Alert}" ToolTip.Tip="{Binding L[stop]}" AutomationProperties.Name="{Binding L[stop]}" IsVisible="{Binding IsLive}">
+          <Button Classes="tool" Command="{Binding TogglePowerCommand}" Foreground="{Binding StatusBrush}" ToolTip.Tip="{Binding L[stop]}" AutomationProperties.Name="{Binding L[stop]}" IsVisible="{Binding IsLive}">
             <Path Classes="icon" Data="{StaticResource Icon.power}" />
           </Button>
-          <Border Height="1" Margin="8,4" Background="{StaticResource Line}" />
           <Button Classes="tool" Command="{Binding ScreenshotCommand}" IsEnabled="{Binding IsRunning}" ToolTip.Tip="{Binding L[screenshot]}" AutomationProperties.Name="{Binding L[screenshot]}">
             <Path Classes="icon" Data="{StaticResource Icon.camera}" />
           </Button>
@@ -115,7 +108,7 @@
             <Path Classes="icon" Data="{StaticResource Icon.settings-2}" />
           </Button>
         </StackPanel>
-        <StackPanel Grid.Row="2" Spacing="4">
+        <StackPanel Grid.Row="2" Spacing="4" Margin="6,8">
           <Button Classes="tool" Tag="GoBack" Click="OnNavKey" IsEnabled="{Binding IsRunning}" ToolTip.Tip="{Binding L[back]}" AutomationProperties.Name="{Binding L[back]}">
             <Path Classes="icon" Data="{StaticResource Icon.arrow-left}" />
           </Button>
@@ -129,9 +122,8 @@
       </Grid>
 
       <!-- side panel -->
-      <Grid Grid.Row="1" Grid.Column="2" Width="292" RowDefinitions="*,Auto" IsVisible="{Binding PanelOpen}">
-        <Border BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0">
-          <ScrollViewer Padding="18,2,18,12">
+      <Grid Grid.Column="2" Width="292" RowDefinitions="*,Auto" Background="{StaticResource Shell}" IsVisible="{Binding PanelOpen}">
+          <ScrollViewer Padding="18,14,18,12">
             <StackPanel Spacing="12">
               <TextBlock FontSize="20" FontWeight="SemiBold" Text="{Binding PanelTitle}" />
 
@@ -146,7 +138,7 @@
                     <Button Classes="act quiet" Content="{Binding L[hangup]}" Command="{Binding HangUpCommand}" />
                   </StackPanel>
                 </StackPanel>
-                <Border Height="1" Background="{StaticResource Line}" Margin="0,4" />
+                <Border Height="8" />
                 <StackPanel Spacing="8" IsEnabled="{Binding IsRunning}">
                   <TextBlock Classes="h" Text="{Binding L[network]}" />
                   <ComboBox ItemsSource="{Binding Networks}" SelectedItem="{Binding Network}" AutomationProperties.Name="{Binding L[network]}" />
@@ -162,7 +154,7 @@
                   </Grid>
                   <Button Classes="act quiet" Content="{Binding L[apply]}" Command="{Binding ApplyRadioCommand}" />
                 </StackPanel>
-                <Border Height="1" Background="{StaticResource Line}" Margin="0,4" />
+                <Border Height="8" />
                 <StackPanel Spacing="8" IsEnabled="{Binding IsRunning}">
                   <TextBlock Classes="h" Text="{Binding L[location]}" />
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
@@ -185,7 +177,6 @@
               </StackPanel>
             </StackPanel>
           </ScrollViewer>
-        </Border>
         <StackPanel Grid.Row="1" Margin="19,8,18,14" Spacing="6" IsVisible="{Binding IsLive}">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Classes="h" Text="{Binding L[weight]}" />

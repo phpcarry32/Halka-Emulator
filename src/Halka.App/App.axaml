@@ -14,6 +14,8 @@
       <SolidColorBrush x:Key="Leaf" Color="#0B6B4D" />
       <SolidColorBrush x:Key="LeafDark" Color="#08533C" />
       <SolidColorBrush x:Key="Deep" Color="#0E2A21" />
+      <SolidColorBrush x:Key="Rail" Color="#0A211A" />
+      <SolidColorBrush x:Key="RailHover" Color="#1B4135" />
       <SolidColorBrush x:Key="Mist" Color="#A9C4B8" />
       <SolidColorBrush x:Key="Sun" Color="#F2B632" />
       <SolidColorBrush x:Key="Alert" Color="#B93A20" />

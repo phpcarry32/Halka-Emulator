@@ -14,7 +14,7 @@ namespace Halka.App;
 
 public partial class MainWindow : Window
 {
-    const double Edge = 6;
+    const double Edge = 5;
     const double PanelWidth = 292;
     ScreenClient? _screen;
     WriteableBitmap? _bitmap;
@@ -26,13 +26,12 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        Strip.PointerPressed += (_, e) =>
-        {
-            if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && EdgeAt(e.GetPosition(this)) is null) BeginMoveDrag(e);
-        };
+        // There is no title bar: the rail always drags the window, and so does the screen area while Android is off.
+        Rail.PointerPressed += OnDrag;
+        Stage.PointerPressed += (s, e) => { if (!Vm.IsRunning) OnDrag(s, e); };
         AddHandler(PointerPressedEvent, OnEdgePressed, RoutingStrategies.Tunnel);
         AddHandler(PointerMovedEvent, (_, e) => Cursor = CursorFor(EdgeAt(e.GetPosition(this))), RoutingStrategies.Tunnel);
-        Screen.PointerPressed += (_, e) => { _touching = true; e.Pointer.Capture(Screen); Screen.Focus(); Touch(e.GetPosition(Screen), true); };
+        Screen.PointerPressed += (_, e) => { if (!Vm.IsRunning) return; _touching = true; e.Pointer.Capture(Screen); Screen.Focus(); Touch(e.GetPosition(Screen), true); };
         Screen.PointerMoved += (_, e) =>
         {
             // Mice report up to 1000 times a second; the device only needs about 120.
@@ -165,6 +164,11 @@ public partial class MainWindow : Window
         if (EdgeAt(e.GetPosition(this)) is not { } edge || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         BeginResizeDrag(edge, e);
         e.Handled = true;
+    }
+
+    void OnDrag(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && EdgeAt(e.GetPosition(this)) is null) BeginMoveDrag(e);
     }
 
     void OnMinimize(object? sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;

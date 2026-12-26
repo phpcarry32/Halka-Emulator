@@ -62,11 +62,13 @@ public class UiTests
         vm.ShowProgress(new(SetupStage.Downloading, SdkPart.SystemImage, 432_000_000, 720_747_116));
     }, (vm, _) => Assert.Contains("432 / 721 MB", vm.SetupLine));
 
+    [Fact] public Task Booting() => Render("booting", (vm, _) => vm.Phase = Phase.Booting);
+
     [Fact] public Task Off() => Render("off", (vm, _) => vm.Phase = Phase.Off);
 
     [Fact]
     public Task Settings_panel_grows_the_window() => Render("settings", (vm, _) => { vm.Phase = Phase.Off; vm.TogglePanelCommand.Execute("settings"); },
-        (_, w) => Assert.Equal(430 + 292, w.Width));
+        (_, w) => Assert.Equal(446 + 292, w.Width));
 
     [Fact]
     public Task Error_notice() => Render("error", (vm, _) =>
