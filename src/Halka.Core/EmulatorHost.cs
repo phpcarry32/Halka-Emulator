@@ -19,12 +19,26 @@ public sealed class EmulatorHost(HalkaPaths paths)
 {
     public HalkaPaths Paths => paths;
 
+    string AdbKey => Path.Combine(paths.Home, "adbkey");
+
+    /// <summary>
+    /// Android with Google Play talks only to an adb that holds the key it was started with. At the very first start the
+    /// engine and adb would each make their own at the same moment, and Android would refuse adb for good.
+    /// </summary>
+    void EnsureAdbKey()
+    {
+        if (File.Exists(AdbKey) || !File.Exists(paths.AdbExe)) return;
+        using var p = Detached.Start(paths.AdbExe, ["keygen", AdbKey], Env, null);
+        p.WaitForExit(15000);
+    }
+
     IReadOnlyDictionary<string, string> Env => new Dictionary<string, string>
     {
         ["ANDROID_HOME"] = paths.Sdk,
         ["ANDROID_SDK_ROOT"] = paths.Sdk,
         ["ANDROID_AVD_HOME"] = paths.Avds,
         ["ANDROID_EMULATOR_HOME"] = paths.Home,
+        ["ADB_VENDOR_KEYS"] = AdbKey,
     };
 
     public static List<string> BuildArgs(string device, HalkaConfig c, int consolePort, int grpcPort, bool embedded, bool fresh = false)
@@ -112,6 +126,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
         Directory.CreateDirectory(Path.GetDirectoryName(paths.LogFile)!);
         // Two starts at the same moment must not choose the same ports.
         using var turn = WaitForTurn();
+        EnsureAdbKey();
         var busy = BusyPorts();
         foreach (var other in new DeviceManager(paths).List())
             if (new EmulatorHost(paths.For(other)).Current() is { } o) busy.UnionWith([o.ConsolePort, o.ConsolePort + 1, o.GrpcPort]);
@@ -290,7 +305,17 @@ public sealed class EmulatorHost(HalkaPaths paths)
             {
                 nudge += TimeSpan.FromSeconds(20);
                 // adb sometimes keeps a dead connection to a device that came back on the same port.
-                try { await Shell.RunAsync(paths.AdbExe, ["reconnect", "offline"], TimeSpan.FromSeconds(10), Env, ct); }
+                try
+                {
+                    // An adb that another program started does not have Halka's key. Ours, started again, does.
+                    var state = await AdbAsync(r, TimeSpan.FromSeconds(8), ct, "get-state");
+                    if ((state.Text + state.Error).Contains("unauthorized"))
+                    {
+                        await Shell.RunAsync(paths.AdbExe, ["kill-server"], TimeSpan.FromSeconds(10), Env, ct);
+                        await StartAdbServerAsync(ct);
+                    }
+                    else await Shell.RunAsync(paths.AdbExe, ["reconnect", "offline"], TimeSpan.FromSeconds(10), Env, ct);
+                }
                 catch (HalkaException) { }
                 // A quick start takes seconds. If Android is still silent, the saved state is hung: start it from the beginning.
                 if (canRestart && clock.Elapsed > QuickStartLimit && LoadedSnapshot()) await RestartFreshAsync();
