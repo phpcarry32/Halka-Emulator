@@ -30,6 +30,7 @@ check status Running halka status
 check "screen stays on" "2147483647" halka shell "settings get system screen_off_timeout"
 sleep 15
 LIMIT=90 check screenshot "\.png" halka screenshot "$out/home.png"
+halka picture-test
 LIMIT=320 check "live screen" "Passed!" env HALKA_LIVE="$out" dotnet test tests/Halka.Tests --filter LiveTests
 check "send sms" "" halka sms 01700000000 "Hello from Halka"
 for i in $(seq 15); do halka shell "content query --uri content://sms/inbox --projection address:body" | grep -q "Hello from Halka" && break; sleep 4; [ "$i" = 8 ] && halka sms 01700000000 "Hello from Halka"; done
@@ -64,7 +65,7 @@ check volume "" halka volume 40
 check timezone "" halka timezone Asia/Dhaka
 check "timezone is set" "Asia/Dhaka" halka shell "getprop persist.sys.timezone"
 "$python" "$(dirname "$0")/proxy.py" "$out/net.log" & net=$!
-sleep 1
+sleep 5
 LIMIT=90 check "proxy sets the zone" "203.0.113.7, Tokyo, Japan, Asia/Tokyo" env HALKA_IP_LOOKUP=http://10.0.2.2:8101/ip halka proxy 127.0.0.1:8100:me:secret
 check "zone follows the proxy" "Asia/Tokyo" halka shell "getprop persist.sys.timezone"
 if halka shell "pm path com.android.chrome" 2> /dev/null | grep -q package; then

@@ -1,0 +1,32 @@
+name: windows picture
+# The shortest way to see whether the live picture follows Android on Windows.
+on:
+  push:
+    paths: [src/Halka.Core/ScreenClient.cs, .github/workflows/picture.yml]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      AVALONIA_TELEMETRY_OPTOUT: 1
+      HALKA_HOME: 'C:\halka home'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: |
+          dotnet publish src/Halka.Cli -c Release -o out/cli > /dev/null
+          PATH="$PWD/out/cli:$PATH"
+          yes yes | halka setup --android 14 --type light | tr '\r' '\n' | tail -n 1
+          halka config gpu swiftshader_indirect; halka config cores 3
+          halka start | tail -n 1
+          halka picture-test
+          HALKA_LIVE=1 dotnet test tests/Halka.Tests --filter LiveTests
+          halka stop

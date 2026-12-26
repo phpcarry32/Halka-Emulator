@@ -65,7 +65,8 @@ public sealed class ScreenClient : IDisposable
         {
             await foreach (var f in ReportedAsync(width, height, ct))
             {
-                if (Deaf && reports.Last is not null) continue;
+                // On some PCs a report comes, but the shared memory still holds the old picture. That is no report at all.
+                if (Same(f, reports.Last) || Deaf && reports.Last is not null) continue;
                 reports.Last = f;
                 Interlocked.Increment(ref reports.Count);
                 Volatile.Write(ref reports.At, Environment.TickCount64);
@@ -81,8 +82,8 @@ public sealed class ScreenClient : IDisposable
     {
         try
         {
-            using var memory = new SharedPicture(width, height);
-            var shared = true;
+            // Never through shared memory: this is the way out when exactly that does not work.
+            var format = SharedPicture.Plain(width, height);
             var missed = 0;
             var since = 0L;
             var changed = -100_000L;
@@ -96,12 +97,10 @@ public sealed class ScreenClient : IDisposable
                 Frame? now;
                 try
                 {
-                    var img = await _client.getScreenshotAsync(memory.Format(shared), _auth, DateTime.UtcNow.AddSeconds(5), ct);
-                    now = memory.Read(img);
+                    now = SharedPicture.Inside(await _client.getScreenshotAsync(format, _auth, DateTime.UtcNow.AddSeconds(5), ct));
                 }
                 catch (RpcException) when (!ct.IsCancellationRequested) { await Task.Delay(1000, ct); continue; }
                 if (now is null) continue;
-                if (shared && NeverWritten(now.Rgba)) { shared = false; continue; }
                 var same = Same(now, before ?? reports.Last);
                 var first = before is null;
                 before = now;
@@ -123,6 +122,51 @@ public sealed class ScreenClient : IDisposable
 
     /// <summary>A real picture is opaque, even a black one. Only memory that was never written is transparent.</summary>
     public static bool NeverWritten(ReadOnlySpan<byte> rgba) => rgba.IndexOfAnyExcept((byte)0) < 0;
+
+    /// <summary>Tries every way to get pictures while Android moves, and says how many came and how many were new.</summary>
+    public async Task<string> TestAsync(int width, int height, CancellationToken ct)
+    {
+        var lines = new List<string>();
+        foreach (var shared in new[] { true, false })
+            foreach (var reported in new[] { true, false })
+            {
+                using var memory = new SharedPicture(width, height);
+                using var end = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                end.CancelAfter(TimeSpan.FromSeconds(8));
+                var press = PressAsync(end.Token);
+                int came = 0, fresh = 0;
+                string error = "";
+                Frame? last = null;
+                void Count(Image img)
+                {
+                    came++;
+                    if (memory.Read(img) is not { } f || NeverWritten(f.Rgba) || Same(f, last)) return;
+                    fresh++;
+                    last = f;
+                }
+                try
+                {
+                    if (reported)
+                    {
+                        using var call = _client.streamScreenshot(memory.Format(shared), _auth, cancellationToken: end.Token);
+                        await foreach (var img in call.ResponseStream.ReadAllAsync(end.Token)) Count(img);
+                    }
+                    else while (true) { Count(await _client.getScreenshotAsync(memory.Format(shared), _auth, DateTime.UtcNow.AddSeconds(5), end.Token)); await Task.Delay(15, end.Token); }
+                }
+                catch (Exception e) when (e is RpcException or OperationCanceledException) { if (!end.IsCancellationRequested) error = "  " + e.Message; }
+                end.Cancel();
+                await press;
+                ct.ThrowIfCancellationRequested();
+                lines.Add($"{(reported ? "reported" : "asked for")}, {(shared ? "shared memory" : "in the message")}: {came} pictures in 8 s, {fresh} new{error}");
+            }
+        return string.Join('\n', lines);
+
+        async Task PressAsync(CancellationToken stop)
+        {
+            try { for (var i = 0; ; i++) { await KeyAsync(i % 2 == 0 ? "AppSwitch" : "GoHome", stop); await Task.Delay(1500, stop); } }
+            catch (Exception e) when (e is RpcException or OperationCanceledException) { }
+        }
+    }
 
     async IAsyncEnumerable<Frame> ReportedAsync(int width, int height, [EnumeratorCancellation] CancellationToken ct)
     {
@@ -161,9 +205,19 @@ public sealed class ScreenClient : IDisposable
             _view = _map.CreateViewAccessor(0, _size, MemoryMappedFileAccess.Read);
         }
 
+        public static ImageFormat Plain(int width, int height) =>
+            new() { Format = ImageFormat.Types.ImgFormat.Rgba8888, Width = (uint)width, Height = (uint)height };
+
+        /// <summary>The picture that travels in the message itself.</summary>
+        public static Frame? Inside(Image img)
+        {
+            int w = (int)img.Format.Width, h = (int)img.Format.Height;
+            return w * h > 0 && img.Image_.Length >= w * h * 4 ? new Frame(w, h, img.Image_.Span[..(w * h * 4)].ToArray()) : null;
+        }
+
         public ImageFormat Format(bool shared)
         {
-            var f = new ImageFormat { Format = ImageFormat.Types.ImgFormat.Rgba8888, Width = (uint)_width, Height = (uint)_height };
+            var f = Plain(_width, _height);
             if (shared) f.Transport = new ImageTransport { Channel = ImageTransport.Types.TransportChannel.Mmap, Handle = new Uri(_file).AbsoluteUri };
             return f;
         }

@@ -61,6 +61,7 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
         halka volume <0-100>
         halka timezone <Asia/Dhaka>
         halka fingerprint                   Touch the test fingerprint sensor
+        halka picture-test                  Check how pictures travel from Android to the window
         halka snapshot <list|save|load|delete> [name]
         halka setting <list|get|set|reset> <system|secure|global> [name] [value]
 
@@ -234,6 +235,12 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
             case "proxy": return await ProxyAsync(a, ct);
             case "proxy-relay": await new ProxyControl(_host).ServeAsync(ct); return 0; // started by Halka itself
             case "timezone": return await Shell(DeviceCommands.TimeZone(One(a, "timezone <Asia/Dhaka>")), ct);
+            case "picture-test":
+                var shown = HalkaConfig.Load(paths);
+                var on = _host.Current() ?? throw new HalkaException("The emulator is not running. Run: halka start");
+                using (var eye = new ScreenClient(on.GrpcPort, Discovery.Token(paths, on.GrpcPort)))
+                    output.WriteLine(await eye.TestAsync(shown.Width / 2, shown.Height / 2, ct));
+                return 0;
             case "snapshot":
                 if (a.Length is 0 or > 2) throw Usage("snapshot <list|save|load|delete> [name]");
                 output.WriteLine(await _host.SnapshotAsync(a[0], a.ElementAtOrDefault(1), ct) is { Length: > 0 } t ? t : "Done."); return 0;
