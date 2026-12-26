@@ -365,15 +365,16 @@ public sealed class EmulatorHost(HalkaPaths paths)
         var r = Need();
         const string remote = "/sdcard/halka-record.mp4";
         var rec = await AdbAsync(r, TimeSpan.FromSeconds(seconds + 30), ct, "shell", "screenrecord", "--time-limit", seconds.ToString(), remote);
-        // On a slow PC the video encoder can fail at full size, so try once more and then at half size.
-        for (var attempt = 1; rec.Code != 0 && attempt <= 2; attempt++)
+        // Android records a picture only when the screen changes, and a slow PC can miss the first one. Once more, with details.
+        if (rec.Code != 0)
         {
-            await Task.Delay(2000, ct);
-            var c = HalkaConfig.Load(paths);
-            string[] size = attempt == 1 ? [] : ["--size", $"{c.Width / 32 * 16}x{c.Height / 32 * 16}"];
-            rec = await AdbAsync(r, TimeSpan.FromSeconds(seconds + 30), ct, ["shell", "screenrecord", "--verbose", .. size, "--time-limit", seconds.ToString(), remote]);
+            await Task.Delay(1000, ct);
+            rec = await AdbAsync(r, TimeSpan.FromSeconds(seconds + 30), ct, "shell", "screenrecord", "--verbose", "--time-limit", seconds.ToString(), remote);
         }
-        if (rec.Code != 0) throw new HalkaException($"Recording failed (code {rec.Code}). {rec.Text} {rec.Error}".Trim());
+        if (rec.Code != 0)
+            throw new HalkaException((rec.Text + rec.Error).Contains("recorded 0 frames")
+                ? "Nothing on the screen moved, so there was nothing to record. Start recording, then use the phone."
+                : $"Recording failed (code {rec.Code}). {rec.Text} {rec.Error}".Trim());
         file = OutputPath(file, "mp4");
         var pull = await AdbAsync(r, TimeSpan.FromMinutes(2), ct, "pull", remote, file);
         await AdbAsync(r, TimeSpan.FromSeconds(10), ct, "shell", "rm", remote);

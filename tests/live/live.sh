@@ -83,7 +83,10 @@ echo hello > "$out/note.txt"
 check push "" halka push "$out/note.txt"
 check "file arrived" hello halka shell "cat /sdcard/Download/note.txt"
 check pull "" halka pull /sdcard/Download/note.txt "$out/x"
-check record "\.mp4" halka record 4
+# Something has to move, or there is nothing to record.
+(for _ in $(seq 12); do halka swipe 360 1200 360 500 300; halka key home; done) > /dev/null 2>&1 &
+check record "\.mp4" halka record 6
+wait
 check "url" "" halka url https://example.com
 LIMIT=310 check "snapshot save" "" halka snapshot save test1
 LIMIT=310 check "snapshot list" "test1" halka snapshot list

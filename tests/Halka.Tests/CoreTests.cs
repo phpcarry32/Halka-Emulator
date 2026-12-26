@@ -329,7 +329,7 @@ public class CliTests
         Assert.Equal(0, (await Run(h, "config", "ram", "3072")).Item1);
         Assert.Equal("3072", (await Run(h, "config", "ram")).Item2.Trim());
         Assert.Equal(3, (await Run(h, "status")).Item1);
-        Assert.Contains("0.2.2", (await Run(h, "version")).Item2);
+        Assert.Contains("0.2.3", (await Run(h, "version")).Item2);
     }
 
     [Theory]
