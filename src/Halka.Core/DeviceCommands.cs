@@ -97,7 +97,9 @@ public static partial class DeviceCommands
     const string ChromeFile = "/data/local/tmp/chrome-command-line";
     const string ChromeFlags = "--force-webrtc-ip-handling-policy=disable_non_proxied_udp --webrtc-ip-handling-policy=disable_non_proxied_udp";
 
-    public static string TimeZone(string v) => Zone().IsMatch(v) ? "cmd alarm set-timezone " + v
+    // Android changes the zone at once but sometimes answers only a minute later, so look at the zone, not at the answer.
+    public static string TimeZone(string v) => Zone().IsMatch(v)
+        ? $"cmd alarm set-timezone {v} < /dev/null > /dev/null 2>&1 & i=0; while [ $i -lt 60 ]; do [ \"$(getprop persist.sys.timezone)\" = {v} ] && exit 0; sleep 0.25; i=$((i+1)); done; echo 'the time zone did not change'; exit 1"
         : throw new HalkaException("Give a time zone such as Asia/Dhaka.");
 
     public static string FontSize(string v) =>

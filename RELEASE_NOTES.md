@@ -2,6 +2,7 @@
 
 - Fixed on Windows: the picture stood still after a tap until the window was resized
 - Fixed: at the very first start Android with Google Play could refuse the connection and never finish starting
+- Changing the time zone or the proxy no longer waits up to a minute for Android's answer
 - After a crash, a power cut or a forced restart nothing goes back to an older state: Android starts from its disk as it is
 - Copied files and installed apps are written to the disk at once
 - If a snapshot does not wake up, Halka starts Android again by itself with the snapshot's files
