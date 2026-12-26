@@ -26,7 +26,7 @@ LIMIT=640 check "first start" Ready halka start
 if [ $bad -gt 1 ]; then halka logs | tail -n 40; echo "Android did not start; the rest is skipped."; exit 1; fi
 check status Running halka status
 sleep 15
-check screenshot "\.png" halka screenshot "$out/home.png"
+LIMIT=90 check screenshot "\.png" halka screenshot "$out/home.png"
 LIMIT=200 check "live screen" "Passed!" env HALKA_LIVE="$out" dotnet test tests/Halka.Tests --filter LiveTests
 check "send sms" "" halka sms 01700000000 "Hello from Halka"
 for i in $(seq 15); do halka shell "content query --uri content://sms/inbox --projection address:body" | grep -q "Hello from Halka" && break; sleep 4; [ "$i" = 8 ] && halka sms 01700000000 "Hello from Halka"; done
@@ -62,6 +62,7 @@ check "timezone is set" "Asia/Dhaka" halka shell "getprop persist.sys.timezone"
 check proxy "" halka proxy off
 check rotate "" halka rotate landscape
 sleep 3
+sleep 3 # the turn is animated
 check "screen turned" "mCurrentOrientation=[13]" halka shell "dumpsys display | grep -o 'mCurrentOrientation=[0-3]'"
 halka rotate portrait
 check fingerprint "" halka fingerprint

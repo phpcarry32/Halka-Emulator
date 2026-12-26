@@ -162,7 +162,12 @@ public sealed class EmulatorHost(HalkaPaths paths)
     public async Task<EmulatorState> StateAsync(CancellationToken ct = default)
     {
         if (Current() is not { } r) return EmulatorState.Stopped;
-        if (await IsBootedAsync(r, ct)) return EmulatorState.Running;
+        // adb can drop its connection for a moment; one miss does not mean that Android is away.
+        for (var i = 0; i < 3; i++)
+        {
+            if (await IsBootedAsync(r, ct)) return EmulatorState.Running;
+            await Task.Delay(500, ct);
+        }
         return DateTimeOffset.UtcNow - r.StartedAt < WatchdogPolicy.BootLimit ? EmulatorState.Booting : EmulatorState.NotResponding;
     }
 
@@ -351,7 +356,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
 
     public async Task<string> ScreenshotAsync(string? file = null, CancellationToken ct = default)
     {
-        var res = await AdbAsync(Need(), TimeSpan.FromSeconds(20), ct, "exec-out", "screencap", "-p");
+        var res = await AdbAsync(Need(), TimeSpan.FromSeconds(60), ct, "exec-out", "screencap", "-p");
         if (res.Code != 0 || res.Bytes.Length < 8 || res.Bytes[0] != 0x89)
             throw new HalkaException("Screenshot failed. " + res.Error);
         file = OutputPath(file, "png");
