@@ -43,6 +43,7 @@ check signal "" halka signal 2
 check "gps" "" halka gps 23.8103 90.4125
 check "battery" "" halka battery 23 unplugged
 sleep 2
+sleep 3
 check "battery is 23" "level: 23" halka shell "dumpsys battery"
 check "internet" "VALIDATED" halka shell "dumpsys connectivity | grep -m1 -o VALIDATED"
 check "wifi off" "" halka wifi off

@@ -56,6 +56,7 @@ public sealed class ProxyControl(EmulatorHost host)
             try
             {
                 using var res = await http.GetAsync(url, ct);
+                if (res.StatusCode == HttpStatusCode.ProxyAuthenticationRequired) throw new HalkaException("The proxy refused the user name or password.");
                 var text = await res.Content.ReadAsStringAsync(ct);
                 if (res.IsSuccessStatusCode && Read(text) is { } exit) return exit;
                 problem = text.Length is > 0 and < 200 && !text.Contains('<') ? text : $"code {(int)res.StatusCode}";
