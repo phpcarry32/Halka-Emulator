@@ -75,7 +75,7 @@ public class UiTests
 
     [Fact]
     public Task Settings_panel_grows_the_window() => Render("settings", (vm, _) => { vm.Phase = Phase.Off; vm.TogglePanelCommand.Execute("settings"); },
-        (_, w) => Assert.Equal(446 + 292, w.Width));
+        (_, w) => Assert.Equal(430 + 320, w.Width));
 
     [Fact]
     public Task Error_notice() => Render("error", (vm, _) =>
