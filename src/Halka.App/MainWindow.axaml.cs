@@ -70,7 +70,7 @@ public partial class MainWindow : Window
         AddHandler(DragDrop.DropEvent, (_, e) => _ = Vm.TakeFilesAsync(Paths(e.DataTransfer.TryGetFiles())));
         DataContextChanged += (_, _) => Hook();
         Stage.SizeChanged += (_, _) => CheckStreamSize();
-        Opened += (_, _) => { Height = HeightFor(Height, Room().Height, MinHeight); KeepOnScreen(); };
+        Opened += (_, _) => FitScreen(false);
     }
 
     void Hook()
@@ -123,17 +123,19 @@ public partial class MainWindow : Window
         var wide = quarter % 2 == 1;
         if (wide != _wide) FitScreen(_wide = wide);
     }
-    bool _wide;
+    bool _wide, _unfitted;
 
     /// <summary>Gives the window the shape of the phone's screen, so that no bands are left around the picture.</summary>
     void FitScreen(bool wide)
     {
-        if (WindowState != WindowState.Normal) return;
+        // Minimised while Android starts: take the right shape as soon as the window is back.
+        _unfitted = WindowState != WindowState.Normal;
+        if (_unfitted) return;
         double shorter = Math.Min(Vm.Config.Width, Vm.Config.Height), longer = Math.Max(Vm.Config.Width, Vm.Config.Height);
         if (Vm.Config.Width > Vm.Config.Height) wide = !wide;
         var extra = RailWidth + (_panelShown ? PanelWidth : 0);
         var room = Room();
-        var size = wide ? Math.Min(1240, Math.Min(room.Width - extra, room.Height * longer / shorter)) : Math.Min(780, room.Height);
+        var size = wide ? Math.Min(1240, Math.Min(room.Width - extra, room.Height * longer / shorter)) : HeightFor(780, room.Height, MinHeight);
         (Width, Height) = wide ? (extra + size, size * shorter / longer) : (extra + size * shorter / longer, size);
         KeepOnScreen();
     }
@@ -142,6 +144,7 @@ public partial class MainWindow : Window
     {
         base.OnPropertyChanged(change);
         if (change.Property != WindowStateProperty || Stage is null) return;
+        if (_unfitted && WindowState == WindowState.Normal) FitScreen(_wide);
         var full = WindowState == WindowState.FullScreen;
         Stage.CornerRadius = new(full ? 0 : 28);
         Root.Background = full ? Avalonia.Media.Brushes.Black : null;

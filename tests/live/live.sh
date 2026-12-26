@@ -25,6 +25,7 @@ halka config gpu swiftshader_indirect; halka config cores 3
 check doctor "Hardware acceleration" halka doctor
 LIMIT=640 check "first start" Ready halka start
 if [ $bad -gt 1 ]; then halka logs | tail -n 40; echo "Android did not start; the rest is skipped."; exit 1; fi
+check "home screen is there" "mCurrentFocus=Window.*[Ll]auncher" halka shell "dumpsys window | grep mCurrentFocus"
 check status Running halka status
 check "screen stays on" "2147483647" halka shell "settings get system screen_off_timeout"
 sleep 15

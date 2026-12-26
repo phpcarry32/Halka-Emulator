@@ -275,7 +275,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             await _host.WaitBootAsync(r, WatchdogPolicy.BootLimit, ct);
             Phase = Phase.Running;
-            if (_host.ProxyProblem is { } trouble) Say(trouble, true);
+            if (_host.Trouble is { } trouble) Say(trouble, true);
             _ = PollRotationAsync(r, ct);
         }
         catch (HalkaException) when (!ct.IsCancellationRequested)

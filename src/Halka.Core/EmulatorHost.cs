@@ -179,8 +179,8 @@ public sealed class EmulatorHost(HalkaPaths paths)
         return DateTimeOffset.UtcNow - r.StartedAt < WatchdogPolicy.BootLimit ? EmulatorState.Booting : EmulatorState.NotResponding;
     }
 
-    /// <summary>Why the device's proxy did not work at the last start, if it did not.</summary>
-    public string? ProxyProblem { get; private set; }
+    /// <summary>What did not work at the last start, although Android runs: the home screen or the device's proxy.</summary>
+    public string? Trouble { get; private set; }
 
     static readonly TimeSpan QuickStartLimit = TimeSpan.FromSeconds(120);
 
@@ -202,9 +202,18 @@ public sealed class EmulatorHost(HalkaPaths paths)
                 catch (HalkaException) { }
                 try { await AdbAsync(r, TimeSpan.FromSeconds(60), ct, "shell", DeviceCommands.StayAwake); }
                 catch (HalkaException) { }
-                ProxyProblem = null;
+                Trouble = null;
+                // "Boot completed" comes before the home screen: until that is there, only a dead wallpaper would show.
+                var quick = LoadedSnapshot();
+                var left = until - DateTimeOffset.UtcNow;
+                if (!await WaitHomeAsync(r, quick && canRestart ? QuickHomeLimit : left < HomeLimit ? left : HomeLimit, ct))
+                {
+                    // The state saved at the last stop may itself have had no home screen, and would bring that back every time.
+                    if (quick && canRestart) { await RestartFreshAsync(); continue; }
+                    Trouble = "Android runs, but its home screen has not appeared yet. Wait a little, or stop and start it again.";
+                }
                 try { await new ProxyControl(this).ApplyAsync(ct); }
-                catch (HalkaException e) { ProxyProblem = e.Message; }
+                catch (HalkaException e) { Trouble = e.Message; }
                 return r;
             }
             if (clock.Elapsed > nudge)
@@ -214,18 +223,56 @@ public sealed class EmulatorHost(HalkaPaths paths)
                 try { await Shell.RunAsync(paths.AdbExe, ["reconnect", "offline"], TimeSpan.FromSeconds(10), Env, ct); }
                 catch (HalkaException) { }
                 // A quick start takes seconds. If Android is still silent, the saved state is hung: start it from the beginning.
-                if (canRestart && clock.Elapsed > QuickStartLimit && LogTail(400).Contains("Successfully loaded snapshot"))
-                {
-                    canRestart = false;
-                    Kill(r);
-                    await Task.Delay(1500, ct);
-                    r = Start(HalkaConfig.Load(paths), r.Hidden, r);
-                    until = DateTimeOffset.UtcNow + limit;
-                }
+                if (canRestart && clock.Elapsed > QuickStartLimit && LoadedSnapshot()) await RestartFreshAsync();
             }
             await Task.Delay(700, ct);
         }
         throw new HalkaException($"Android did not finish starting within {limit.TotalMinutes:0} minutes.\n{LogTail()}");
+
+        bool LoadedSnapshot() => LogTail(400).Contains("Successfully loaded snapshot");
+
+        async Task RestartFreshAsync()
+        {
+            canRestart = false;
+            Kill(r);
+            await Task.Delay(1500, ct);
+            r = Start(HalkaConfig.Load(paths), r.Hidden, r);
+            until = DateTimeOffset.UtcNow + limit;
+        }
+    }
+
+    static readonly TimeSpan QuickHomeLimit = TimeSpan.FromSeconds(60), HomeLimit = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// True when a real window has the focus. While Android unlocks its storage, "FallbackHome" stands in for the
+    /// home screen: it is invisible and answers to nothing.
+    /// </summary>
+    public static bool HomeShown(string focus) =>
+        focus.Split('\n').Any(l => l.Contains("mCurrentFocus=Window{") && !l.Contains("FallbackHome"));
+
+    async Task<bool> WaitHomeAsync(RunInfo r, TimeSpan limit, CancellationToken ct)
+    {
+        var clock = Stopwatch.StartNew();
+        var nudge = TimeSpan.FromSeconds(20);
+        for (var first = true; ; first = false)
+        {
+            try
+            {
+                if (HomeShown((await AdbAsync(r, TimeSpan.FromSeconds(20), ct, "shell", "dumpsys window | grep mCurrentFocus")).Text))
+                {
+                    if (!first) await Task.Delay(1500, ct); // time to draw its icons
+                    return true;
+                }
+                if (clock.Elapsed > nudge)
+                {
+                    nudge += TimeSpan.FromSeconds(20);
+                    await AdbAsync(r, TimeSpan.FromSeconds(20), ct, "shell", "input keyevent KEYCODE_HOME");
+                }
+            }
+            catch (HalkaException) { }
+            if (clock.Elapsed > limit || Current() is null) return false;
+            await Task.Delay(1000, ct);
+        }
     }
 
     /// <summary>

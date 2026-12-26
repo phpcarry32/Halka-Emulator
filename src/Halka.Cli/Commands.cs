@@ -467,7 +467,7 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
         output.WriteLine("Starting Android ...");
         await _host.WaitBootAsync(run, WatchdogPolicy.BootLimit, ct);
         output.WriteLine($"Ready in {t.Elapsed.TotalSeconds:0} s. adb device: {run.Serial}");
-        if (_host.ProxyProblem is { } trouble) output.WriteLine("Proxy: " + trouble);
+        if (_host.Trouble is { } trouble) output.WriteLine("Proxy: " + trouble);
         if (!a.Contains("--watch")) return 0;
         output.WriteLine("Watching. Press Ctrl+C to stop watching; Android keeps running.");
         var gaveUp = false;
@@ -503,7 +503,7 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
         }
         await Task.WhenAll(started.Select(async s =>
         {
-            try { await s.Host.WaitBootAsync(s.Run, WatchdogPolicy.BootLimit, ct); lock (output) { output.WriteLine($"{s.Name}: ready ({s.Run.Serial})"); if (s.Host.ProxyProblem is { } p) output.WriteLine($"{s.Name}: {p}"); } }
+            try { await s.Host.WaitBootAsync(s.Run, WatchdogPolicy.BootLimit, ct); lock (output) { output.WriteLine($"{s.Name}: ready ({s.Run.Serial})"); if (s.Host.Trouble is { } p) output.WriteLine($"{s.Name}: {p}"); } }
             catch (HalkaException e) { lock (output) output.WriteLine($"{s.Name}: {e.Message}"); failed = 1; }
         }));
         return failed;

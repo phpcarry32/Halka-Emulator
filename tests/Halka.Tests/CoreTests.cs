@@ -48,6 +48,12 @@ public class ConfigTests
         Assert.Equal("halka-2", d.Clone("halka"));
     }
 
+    [Theory]
+    [InlineData("  mCurrentFocus=null", false)]
+    [InlineData("  mCurrentFocus=Window{4c1 u0 com.android.settings/com.android.settings.FallbackHome}", false)]
+    [InlineData("  mCurrentFocus=null\n  mCurrentFocus=Window{9e2 u0 com.android.launcher3/com.android.launcher3.uioverrides.QuickstepLauncher}", true)]
+    public void Ready_means_that_the_home_screen_is_there(string focus, bool shown) => Assert.Equal(shown, EmulatorHost.HomeShown(focus));
+
     [Fact]
     public void Knows_a_black_picture_from_no_picture()
     {
@@ -362,7 +368,7 @@ public class CliTests
         Assert.Equal(0, (await Run(h, "config", "ram", "3072")).Item1);
         Assert.Equal("3072", (await Run(h, "config", "ram")).Item2.Trim());
         Assert.Equal(3, (await Run(h, "status")).Item1);
-        Assert.Contains("0.3.2", (await Run(h, "version")).Item2);
+        Assert.Contains("0.3.3", (await Run(h, "version")).Item2);
     }
 
     [Theory]
