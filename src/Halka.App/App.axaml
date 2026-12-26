@@ -1,0 +1,30 @@
+<Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Halka.App.App" RequestedThemeVariant="Light">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://HalkaEmulator/Assets/Icons.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <FontFamily x:Key="Ui">avares://HalkaEmulator/Assets/Fonts#Hind Siliguri</FontFamily>
+      <SolidColorBrush x:Key="Shell" Color="#F4F6F2" />
+      <SolidColorBrush x:Key="Line" Color="#D9DFD8" />
+      <SolidColorBrush x:Key="Hover" Color="#E6EBE4" />
+      <SolidColorBrush x:Key="Ink" Color="#14211C" />
+      <SolidColorBrush x:Key="Muted" Color="#56645D" />
+      <SolidColorBrush x:Key="Leaf" Color="#0B6B4D" />
+      <SolidColorBrush x:Key="LeafDark" Color="#08533C" />
+      <SolidColorBrush x:Key="Deep" Color="#0E2A21" />
+      <SolidColorBrush x:Key="Mist" Color="#A9C4B8" />
+      <SolidColorBrush x:Key="Sun" Color="#F2B632" />
+      <SolidColorBrush x:Key="Alert" Color="#B93A20" />
+    </ResourceDictionary>
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Light" Accent="#0B6B4D" RegionColor="#F4F6F2" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+    <StyleInclude Source="avares://HalkaEmulator/Theme.axaml" />
+  </Application.Styles>
+</Application>

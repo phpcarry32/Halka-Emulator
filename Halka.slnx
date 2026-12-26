@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Halka.App/Halka.App.csproj" />
+    <Project Path="src/Halka.Cli/Halka.Cli.csproj" />
+    <Project Path="src/Halka.Core/Halka.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Halka.Tests/Halka.Tests.csproj" />
+  </Folder>
+</Solution>

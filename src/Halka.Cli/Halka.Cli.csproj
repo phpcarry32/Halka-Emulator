@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>halka</AssemblyName>
+    <ApplicationIcon>../Halka.App/Assets/halka.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Halka.Core/Halka.Core.csproj" />
+  </ItemGroup>
+</Project>

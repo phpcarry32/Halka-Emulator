@@ -1,0 +1,205 @@
+using System.IO.Compression;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text.Json;
+
+namespace Halka.Core;
+
+public enum SetupStage { Downloading, Verifying, Extracting, Done }
+public sealed record SetupProgress(SetupStage Stage, SdkPart Part, long Done, long Total);
+
+public sealed class SdkManager(HalkaPaths paths, HttpClient http)
+{
+    public Task<string> FetchLicenseAsync(CancellationToken ct = default) => Fetch(SdkCatalog.RepositoryXml, SdkCatalog.ParseLicense, ct);
+
+    async Task<T> Fetch<T>(string url, Func<string, T> parse, CancellationToken ct)
+    {
+        try { return parse(await http.GetStringAsync(url, ct)); }
+        catch (HttpRequestException e) { throw new HalkaException($"Could not reach Google's download server: {e.Message}"); }
+    }
+
+    public Dictionary<string, string> Installed()
+    {
+        if (!File.Exists(paths.InstalledFile)) return [];
+        try { return JsonSerializer.Deserialize(File.ReadAllText(paths.InstalledFile), HalkaJson.Default.DictionaryStringString) ?? []; }
+        catch (JsonException) { return []; }
+    }
+
+    public string FolderFor(SdkPart part) => part switch
+    {
+        SdkPart.Emulator => Path.Combine(paths.Sdk, "emulator"),
+        SdkPart.PlatformTools => Path.Combine(paths.Sdk, "platform-tools"),
+        _ => paths.SystemImage,
+    };
+
+    public async Task<SdkPackage[]> LatestAsync(CancellationToken ct = default)
+    {
+        var os = SdkCatalog.HostOs;
+        var main = await Fetch(SdkCatalog.RepositoryXml, x => x, ct);
+        var img = await Fetch(SdkCatalog.SystemImageXml, x => x, ct);
+        SdkPackage Need(SdkPackage? p, SdkPart part) =>
+            p ?? throw new HalkaException($"Google's package list has no stable {part} for {os}.");
+        return
+        [
+            Need(SdkCatalog.FindLatest(main, SdkPart.Emulator, os, SdkCatalog.RepositoryXml), SdkPart.Emulator),
+            Need(SdkCatalog.FindLatest(main, SdkPart.PlatformTools, os, SdkCatalog.RepositoryXml), SdkPart.PlatformTools),
+            Need(SdkCatalog.FindLatest(img, SdkPart.SystemImage, os, SdkCatalog.SystemImageXml), SdkPart.SystemImage),
+        ];
+    }
+
+    public async Task<SdkPackage[]> SetupPackagesAsync(CancellationToken ct = default) =>
+        OperatingSystem.IsWindows() ? SdkCatalog.PinnedWindows : await LatestAsync(ct);
+
+    public SdkPackage[] Missing(IEnumerable<SdkPackage> wanted)
+    {
+        var have = Installed();
+        return [.. wanted.Where(p => have.GetValueOrDefault(p.Part.ToString()) != p.Version || !Directory.Exists(FolderFor(p.Part)))];
+    }
+
+    public async Task InstallAsync(IEnumerable<SdkPackage> packages, HalkaConfig config,
+        IProgress<SetupProgress>? progress = null, CancellationToken ct = default)
+    {
+        if (config.AcceptedLicense is null)
+            throw new HalkaException("The Android SDK license has not been accepted. Run: halka setup");
+
+        var list = packages.ToArray();
+        // Zips and their unpacked contents exist side by side for a while.
+        var need = list.Sum(p => p.Size) * 5;
+        Directory.CreateDirectory(paths.Home);
+        var free = new DriveInfo(paths.Home).AvailableFreeSpace;
+        if (free < need)
+            throw new HalkaException($"Not enough disk space: about {need / 1e9:0.#} GB is needed, {free / 1e9:0.#} GB is free.");
+
+        foreach (var p in list)
+        {
+            var zip = Path.Combine(paths.Downloads, Path.GetFileName(new Uri(p.Url).LocalPath));
+            await DownloadAsync(p, zip, progress, ct);
+            await Task.Run(() => Extract(p, zip, progress, ct), ct);
+            var have = Installed();
+            have[p.Part.ToString()] = p.Version;
+            AtomicFile.Write(paths.InstalledFile, JsonSerializer.Serialize(have, HalkaJson.Default.DictionaryStringString));
+            File.Delete(zip);
+        }
+        if (list.Length > 0) progress?.Report(new(SetupStage.Done, list[^1].Part, 1, 1));
+    }
+
+    internal async Task DownloadAsync(SdkPackage p, string zip, IProgress<SetupProgress>? progress, CancellationToken ct)
+    {
+        Directory.CreateDirectory(paths.Downloads);
+        if (File.Exists(zip) && await VerifyAsync(p, zip, progress, ct)) return;
+        var part = zip + ".part";
+
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await DownloadOnceAsync(p, part, progress, ct);
+                break;
+            }
+            catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or IOException or TaskCanceledException)
+            {
+                if (attempt == 4) throw new HalkaException($"Download failed: {e.Message} Run setup again to resume.");
+                await Task.Delay(TimeSpan.FromSeconds(attempt * 2), ct);
+            }
+        }
+        if (!await VerifyAsync(p, part, progress, ct))
+        {
+            File.Delete(part);
+            throw new HalkaException($"{p.Part}: checksum did not match Google's list. The file was deleted; run setup again.");
+        }
+        File.Move(part, zip, overwrite: true);
+    }
+
+    async Task DownloadOnceAsync(SdkPackage p, string part, IProgress<SetupProgress>? progress, CancellationToken ct)
+    {
+        var have = File.Exists(part) ? new FileInfo(part).Length : 0;
+        if (have > p.Size) { File.Delete(part); have = 0; }
+        if (have == p.Size) return;
+
+        using var req = new HttpRequestMessage(HttpMethod.Get, p.Url);
+        if (have > 0) req.Headers.Range = new RangeHeaderValue(have, null);
+        using var res = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+        res.EnsureSuccessStatusCode();
+        if (res.StatusCode != HttpStatusCode.PartialContent) have = 0;
+
+        await using var src = await res.Content.ReadAsStreamAsync(ct);
+        await using var dst = new FileStream(part, have > 0 ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16);
+        var buf = new byte[1 << 17];
+        var tick = Environment.TickCount64;
+        while (true)
+        {
+            // A stalled connection must not freeze setup; time out and resume instead.
+            using var stall = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            stall.CancelAfter(TimeSpan.FromSeconds(30));
+            var n = await src.ReadAsync(buf, stall.Token);
+            if (n == 0) break;
+            await dst.WriteAsync(buf.AsMemory(0, n), ct);
+            have += n;
+            if (Environment.TickCount64 - tick < 100) continue;
+            tick = Environment.TickCount64;
+            progress?.Report(new(SetupStage.Downloading, p.Part, have, p.Size));
+        }
+        if (have < p.Size) throw new IOException("the connection closed early.");
+    }
+
+    static async Task<bool> VerifyAsync(SdkPackage p, string file, IProgress<SetupProgress>? progress, CancellationToken ct)
+    {
+        progress?.Report(new(SetupStage.Verifying, p.Part, 0, p.Size));
+        if (new FileInfo(file).Length != p.Size) return false;
+        await using var s = File.OpenRead(file);
+        return Convert.ToHexStringLower(await SHA1.HashDataAsync(s, ct)) == p.Sha1;
+    }
+
+    /// <summary>Unpacks next to the target and swaps it in, so a failure never leaves a half-installed engine.</summary>
+    internal void Extract(SdkPackage p, string zip, IProgress<SetupProgress>? progress, CancellationToken ct)
+    {
+        var target = FolderFor(p.Part);
+        var staging = target + ".new";
+        var old = target + ".old";
+        if (Directory.Exists(staging)) Directory.Delete(staging, true);
+        Directory.CreateDirectory(staging);
+        var root = Path.GetFullPath(staging) + Path.DirectorySeparatorChar;
+
+        using (var archive = ZipFile.OpenRead(zip))
+        {
+            long total = archive.Entries.Sum(e => e.Length), done = 0;
+            foreach (var e in archive.Entries)
+            {
+                ct.ThrowIfCancellationRequested();
+                // Every Google archive wraps its files in a single top folder; drop it.
+                var slash = e.FullName.IndexOf('/');
+                var rel = slash < 0 ? e.FullName : e.FullName[(slash + 1)..];
+                if (rel.Length == 0) continue;
+                var dest = Path.GetFullPath(Path.Combine(staging, rel));
+                if (!dest.StartsWith(root, StringComparison.Ordinal))
+                    throw new HalkaException($"Refusing unsafe path in archive: {e.FullName}");
+                if (e.FullName.EndsWith('/')) { Directory.CreateDirectory(dest); continue; }
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                var mode = (e.ExternalAttributes >> 16) & 0xFFFF;
+                if (!OperatingSystem.IsWindows() && (mode & 0xF000) == 0xA000)
+                {
+                    using var r = new StreamReader(e.Open());
+                    var link = r.ReadToEnd();
+                    if (!Path.GetFullPath(Path.Combine(Path.GetDirectoryName(dest)!, link)).StartsWith(root, StringComparison.Ordinal))
+                        throw new HalkaException($"Refusing unsafe link in archive: {e.FullName}");
+                    File.CreateSymbolicLink(dest, link);
+                    continue;
+                }
+                e.ExtractToFile(dest, overwrite: true);
+                done += e.Length;
+                progress?.Report(new(SetupStage.Extracting, p.Part, done, total));
+            }
+        }
+
+        if (Directory.Exists(old)) Directory.Delete(old, true);
+        if (Directory.Exists(target)) Directory.Move(target, old);
+        try { Directory.Move(staging, target); }
+        catch
+        {
+            if (Directory.Exists(old) && !Directory.Exists(target)) Directory.Move(old, target);
+            throw;
+        }
+        if (Directory.Exists(old)) Directory.Delete(old, true);
+    }
+}

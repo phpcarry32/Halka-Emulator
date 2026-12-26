@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" Version="3.37.1" />
+    <PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
+    <PackageReference Include="Grpc.Tools" Version="2.86.0" PrivateAssets="all" />
+    <Protobuf Include="Protos/emulator_controller.proto" GrpcServices="Both" />
+    <PackageReference Include="Grpc.Core.Api" Version="2.85.0" />
+    <InternalsVisibleTo Include="Halka.Tests" />
+  </ItemGroup>
+</Project>
