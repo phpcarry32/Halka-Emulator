@@ -16,4 +16,8 @@
     <PackageReference Include="Velopack" Version="1.2.161" />
     <ProjectReference Include="../Halka.Core/Halka.Core.csproj" />
   </ItemGroup>
+  <!-- The license has to travel with the program. -->
+  <ItemGroup>
+    <None Include="../../LICENSE;../../NOTICE;../../THIRD-PARTY-NOTICES.md" CopyToPublishDirectory="Always" Link="%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

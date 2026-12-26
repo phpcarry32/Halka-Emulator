@@ -387,6 +387,7 @@
                 <Button Classes="act quiet" Content="{Binding L[updateCheck]}" Command="{Binding Updater.CheckCommand}" IsVisible="{Binding Updater.CanCheck}" />
                 <Button Classes="act" Content="{Binding L[updateApply]}" Command="{Binding Updater.ApplyCommand}" IsVisible="{Binding Updater.IsReady}" />
                 <Button Classes="act quiet" Content="{Binding L[report]}" Command="{Binding ReportCommand}" ToolTip.Tip="{Binding L[reportTip]}" />
+                <TextBlock Classes="note" Text="{Binding L[credit]}" TextWrapping="Wrap" />
               </StackPanel>
             </StackPanel>
           </ScrollViewer>

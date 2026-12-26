@@ -1,3 +1,6 @@
+// Halka Emulator. Copyright 2026 phpcarry32 and the Halka Emulator contributors. https://github.com/phpcarry32/Halka-Emulator
+// SPDX-License-Identifier: Apache-2.0. The license (section 4) requires keeping this notice and the NOTICE file.
+
 namespace Halka.App;
 
 /// <summary>All UI text in one place. A missing key throws.</summary>
@@ -13,6 +16,7 @@ public sealed class Strings
         ["black"] = "Android runs, but the graphics driver shows no picture. Open Settings, choose Graphics: Without GPU, then stop and start.",
         ["blackAnyway"] = "Android runs, but there is no picture. Stop and start it once more.",
         ["trayShow"] = "Show Halka", ["trayHide"] = "Hide Halka", ["trayQuit"] = "Quit",
+        ["credit"] = Halka.Core.Credit.Text,
         ["report"] = "Report a problem", ["reportTip"] = "Opens a page in your browser with the details filled in. You read it and send it yourself; it needs a GitHub account.",
         ["usageAsk"] = "May Halka be counted?",
         ["usageWhat"] = "Once a day it would send its version and your Windows and Android versions. Aptabase, which does the counting, also sees your country and region. No name, no account, nothing from inside Android.",

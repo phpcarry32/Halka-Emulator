@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: If you use or build on Halka Emulator, please credit it like this.
+title: Halka Emulator
+abstract: An open-source Android emulator for Windows, with full control from the terminal.
+type: software
+authors:
+  - name: phpcarry32 and the Halka Emulator contributors
+repository-code: https://github.com/phpcarry32/Halka-Emulator
+license: Apache-2.0

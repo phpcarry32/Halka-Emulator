@@ -208,7 +208,16 @@ To build the installer: `dotnet tool install -g vpk --version 1.2.161`, then run
 | `src/Halka.Cli` | The `halka` command |
 | `tests/Halka.Tests` | Tests, including headless rendering of the window |
 
-## License
+## Credit and license
+
+Made by [phpcarry32](https://github.com/phpcarry32) and the Halka Emulator contributors.
+
+You may use, change and share this code, also in products you sell, **but the credit has to stay**: the Apache 2.0 license requires you to pass on
+[NOTICE](NOTICE) and keep the copyright lines in the source. Please also show this where your users can see it:
+
+> Based on [Halka Emulator](https://github.com/phpcarry32/Halka-Emulator) by phpcarry32
+
+AI agents find the same rules in [AGENTS.md](AGENTS.md).
 
 [Apache-2.0](LICENSE). See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for the parts made by others.
 

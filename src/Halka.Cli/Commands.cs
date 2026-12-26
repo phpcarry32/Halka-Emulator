@@ -1,3 +1,6 @@
+// Halka Emulator. Copyright 2026 phpcarry32 and the Halka Emulator contributors. https://github.com/phpcarry32/Halka-Emulator
+// SPDX-License-Identifier: Apache-2.0. The license (section 4) requires keeping this notice and the NOTICE file.
+
 using System.Globalization;
 using System.Reflection;
 using Halka.Core;
@@ -149,7 +152,7 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
         {
             case "help" or "-h" or "--help": output.WriteLine(Help); return 0;
             case "version" or "-v" or "--version":
-                output.WriteLine("halka " + Assembly.GetExecutingAssembly().GetName().Version!.ToString(3)); return 0;
+                output.WriteLine("halka " + Assembly.GetExecutingAssembly().GetName().Version!.ToString(3)); output.WriteLine(Credit.Text); return 0;
             case "setup": return await SetupAsync(a, ct);
             case "images": return await ImagesAsync(a, ct);
             case "devices": return Devices();

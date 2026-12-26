@@ -1,3 +1,6 @@
+// Halka Emulator. Copyright 2026 phpcarry32 and the Halka Emulator contributors. https://github.com/phpcarry32/Halka-Emulator
+// SPDX-License-Identifier: Apache-2.0. The license (section 4) requires keeping this notice and the NOTICE file.
+
 namespace Halka.Core;
 
 /// <summary>A proxy as people and sellers write it: host:port, host:port:user:password, or scheme://user:password@host:port.</summary>

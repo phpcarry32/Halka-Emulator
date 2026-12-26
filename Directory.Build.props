@@ -7,8 +7,9 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <InvariantGlobalization>true</InvariantGlobalization>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <Version>0.3.15</Version>
-    <Company>Halka Emulator contributors</Company>
+    <Version>0.3.16</Version>
+    <Company>phpcarry32 and the Halka Emulator contributors</Company>
+    <Copyright>Copyright 2026 phpcarry32 and the Halka Emulator contributors. Apache-2.0</Copyright>
     <Product>Halka Emulator</Product>
   </PropertyGroup>
 </Project>

@@ -1,3 +1,6 @@
+// Halka Emulator. Copyright 2026 phpcarry32 and the Halka Emulator contributors. https://github.com/phpcarry32/Halka-Emulator
+// SPDX-License-Identifier: Apache-2.0. The license (section 4) requires keeping this notice and the NOTICE file.
+
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
