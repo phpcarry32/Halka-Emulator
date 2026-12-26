@@ -16,17 +16,49 @@ public sealed class Commands(HalkaPaths paths, TextReader input, TextWriter outp
                                               --watch   stay open and restart it if it hangs
         halka stop                          Save the state and turn it off
         halka status                        Show whether it runs and how much memory it uses
+
+        Apps
         halka install <file.apk> ...        Install apps
+        halka apps [all]                    List installed apps
+        halka open|close|clear|uninstall <app>
+        halka url <address>                 Open a web address
+
+        SIM and connections
         halka sms <number> <text>           Receive an SMS on the device (simulated)
-        halka call <number>                 Receive a call (simulated)
-        halka hangup <number>               End that call
-        halka network <full|4g|3g|edge|2g|off>
+        halka call|hangup <number>          Receive or end a call (simulated)
+        halka network <full|5g|4g|3g|edge|2g|off>
         halka signal <0-4>                  Set the signal bars
+        halka wifi|data|bluetooth|airplane <on|off>
+
+        Device
         halka gps <latitude> <longitude>
         halka battery <0-100> [charging|unplugged]
+        halka rotate <auto|portrait|landscape>
+        halka dark <on|off>
+        halka brightness <0-100>
+        halka font <0.5-2>
+        halka setting <list|get|set|reset> <system|secure|global> [name] [value]
+
+        Touch and keys
+        halka tap <x> <y>
+        halka swipe <x1> <y1> <x2> <y2> [ms]
+        halka type <text>
+        halka key <back|home|recents|power|volume-up|...>
+
+        Files and screen
+        halka push <file> [device folder]   Copy to the device (default: Download)
+        halka pull <device file> [folder]
         halka screenshot [file.png]
         halka record <seconds> [file.mp4]   Record the screen, up to 180 seconds
-        halka config [name] [value]         Show or change settings
+
+        Direct access
+        halka shell [command]               Android's own shell
+        halka logcat [options]              Live system log
+        halka adb <arguments>               Any adb command for this device
+        halka console <command>             Any emulator console command
+
+        Halka itself
+        halka config [name] [value]         ram, cores, gpu, width, height, density, watchdog, quickboot
         halka update                        Update the Android engine to Google's newest stable
         halka version
 
@@ -72,7 +104,7 @@ public sealed class Commands(HalkaPaths paths, TextReader input, TextWriter outp
                 if (a.Length != 1) throw Usage("hangup <number>");
                 return await Send(ct, ConsoleCommands.HangUp(a[0]));
             case "network":
-                if (a.Length != 1) throw Usage("network <full|4g|3g|edge|2g|off>");
+                if (a.Length != 1) throw Usage("network <full|5g|4g|3g|edge|2g|off>");
                 return await Send(ct, ConsoleCommands.Network(a[0]));
             case "signal":
                 if (a.Length != 1) throw Usage("signal <0-4>");
@@ -93,8 +125,63 @@ public sealed class Commands(HalkaPaths paths, TextReader input, TextWriter outp
                 output.WriteLine("Recording ...");
                 output.WriteLine("Saved: " + await _host.RecordAsync(Whole(a[0], rec), a.ElementAtOrDefault(1), ct)); return 0;
             case "config": return Config(a);
+            case "apps": return await Print(DeviceCommands.Apps(a.Contains("all")), ct, t => string.Join('\n', t.Split('\n').Select(l => l.Trim().Replace("package:", "")).Order()));
+            case "open": return await Shell(DeviceCommands.Open(One(a, "open <app>")), ct);
+            case "close": return await Shell(DeviceCommands.Close(One(a, "close <app>")), ct);
+            case "clear": return await Shell(DeviceCommands.Clear(One(a, "clear <app>")), ct);
+            case "uninstall": return await Shell(DeviceCommands.Uninstall(One(a, "uninstall <app>")), ct);
+            case "url": return await Shell(DeviceCommands.Url(One(a, "url <address>")), ct);
+            case "wifi": return await Shell(DeviceCommands.Wifi(One(a, "wifi <on|off>")), ct);
+            case "data": return await Shell(DeviceCommands.Data(One(a, "data <on|off>")), ct);
+            case "bluetooth": return await Shell(DeviceCommands.Bluetooth(One(a, "bluetooth <on|off>")), ct);
+            case "airplane": return await Shell(DeviceCommands.Airplane(One(a, "airplane <on|off>")), ct);
+            case "dark": return await Shell(DeviceCommands.Dark(One(a, "dark <on|off>")), ct);
+            case "brightness": return await Shell(DeviceCommands.Brightness(One(a, "brightness <0-100>")), ct);
+            case "font": return await Shell(DeviceCommands.FontSize(One(a, "font <0.5-2>")), ct);
+            case "rotate": return await Shell(DeviceCommands.Rotate(One(a, "rotate <auto|portrait|landscape>")), ct);
+            case "key": return await Shell(DeviceCommands.Key(One(a, "key <name>")), ct);
+            case "type": return await Shell(DeviceCommands.Text(string.Join(' ', a)), ct);
+            case "tap":
+                if (a.Length != 2) throw Usage("tap <x> <y>");
+                return await Shell(DeviceCommands.Tap(a[0], a[1]), ct);
+            case "swipe":
+                if (a.Length is not (4 or 5)) throw Usage("swipe <x1> <y1> <x2> <y2> [ms]");
+                return await Shell(DeviceCommands.Swipe(a[0], a[1], a[2], a[3], a.ElementAtOrDefault(4) ?? "300"), ct);
+            case "setting":
+                return a.FirstOrDefault() is "list" or "get" ? await Print(DeviceCommands.Setting(a), ct) : await Shell(DeviceCommands.Setting(a), ct);
+            case "push":
+                if (a.Length is 0 or > 2) throw Usage("push <file> [device folder]");
+                if (!File.Exists(a[0]) && !Directory.Exists(a[0])) throw new HalkaException($"File not found: {a[0]}");
+                return await _host.AttachAdbAsync(["push", Path.GetFullPath(a[0]), a.ElementAtOrDefault(1) ?? "/sdcard/Download/"], ct);
+            case "pull":
+                if (a.Length is 0 or > 2) throw Usage("pull <device file> [folder]");
+                return await _host.AttachAdbAsync(["pull", a[0], Path.GetFullPath(a.ElementAtOrDefault(1) ?? ".")], ct);
+            case "shell": return await _host.AttachAdbAsync(["shell", .. a], ct);
+            case "logcat": return await _host.AttachAdbAsync(["logcat", .. a], ct);
+            case "adb":
+                if (a.Length == 0) throw Usage("adb <arguments>");
+                return await _host.AttachAdbAsync(a, ct);
+            case "console":
+                if (a.Length == 0) throw Usage("console <command>   e.g. halka console help");
+                output.WriteLine(await _host.ConsoleQueryAsync(string.Join(' ', a), ct)); return 0;
             default: throw new HalkaException($"Unknown command '{command}'. Run: halka help");
         }
+    }
+
+    static string One(string[] a, string usage) => a.Length == 1 ? a[0] : throw Usage(usage);
+
+    async Task<int> Shell(string line, CancellationToken ct)
+    {
+        await _host.ShellAsync(line, ct);
+        output.WriteLine("Done.");
+        return 0;
+    }
+
+    async Task<int> Print(string line, CancellationToken ct, Func<string, string>? shape = null)
+    {
+        var text = await _host.ShellAsync(line, ct);
+        output.WriteLine(shape is null ? text : shape(text));
+        return 0;
     }
 
     async Task<int> Send(CancellationToken ct, params string[] commands)

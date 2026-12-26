@@ -20,21 +20,27 @@ You need 64-bit Windows 10 or 11, 8 GB RAM or more, about 10 GB of free disk spa
 ## Terminal
 
 ```
-halka setup                       halka sms 01700000000 "Hello"
-halka doctor                      halka call 01700000000
-halka start --watch               halka network 3g
-halka status                      halka gps 23.8103 90.4125
-halka install app.apk             halka battery 20 unplugged
+halka setup | doctor | start [--watch] | stop | status | update
+halka install app.apk             halka open com.example.app
+halka sms 01700000000 "Hello"     halka call 01700000000
+halka network 5g                  halka wifi off
+halka gps 23.8103 90.4125         halka battery 20 unplugged
+halka dark on                     halka rotate landscape
+halka setting set system font_scale 1.2
+halka tap 360 640                 halka type "hello"
 halka screenshot                  halka record 30
-halka config ram 3072             halka update
-halka stop                        halka help
+halka push photo.jpg              halka shell
+halka config ram 3072             halka help
 ```
+
+Everything in the window can be done here, and more: `halka shell`, `halka adb` and `halka console` give direct access
+to Android and the engine. `halka help` lists every command.
 
 `--watch` keeps an eye on Android and restarts it if it stops answering. The app window does this by default.
 
 ## What it cannot do
 
-- The SIM is simulated. Calls, SMS and network types are for testing and never reach a real mobile operator. There is no 5G option.
+- The SIM is simulated. Calls, SMS and network types are for testing and never reach a real mobile operator. 5G mode only removes the speed limit.
 - The light Android image has no Play Store and no Google Play services.
 - Apps built only for ARM phones may not run.
 - No emulator can promise never to hang. Halka detects it and restarts the device instead.

@@ -30,6 +30,7 @@ public static partial class ConsoleCommands
         new Dictionary<string, (string, string)>
         {
             ["full"] = ("full", "none"),
+            ["5g"] = ("5g", "none"),
             ["4g"] = ("lte", "none"),
             ["3g"] = ("umts", "umts"),
             ["edge"] = ("edge", "edge"),

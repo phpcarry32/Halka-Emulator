@@ -42,6 +42,7 @@ public sealed class ScreenClient : IDisposable
         .Select(l => l.Split('=', 2)).Where(a => a.Length == 2)
         .GroupBy(a => a[0]).ToDictionary(g => g.Key, g => g.Last()[1]);
 
+    /// <summary>The token from the discovery file, else the console token the engine is told to reuse.</summary>
     public static string? FindToken(int grpcPort)
     {
         foreach (var dir in DiscoveryDirs().Where(Directory.Exists))
@@ -52,7 +53,7 @@ public sealed class ScreenClient : IDisposable
                     if (ini.GetValueOrDefault("grpc.port") == grpcPort.ToString()) return ini.GetValueOrDefault("grpc.token");
                 }
                 catch (IOException) { }
-        return null;
+        return File.Exists(ConsoleClient.TokenFile) ? File.ReadAllText(ConsoleClient.TokenFile).Trim() : null;
     }
 
     /// <summary>Streams frames through shared memory, so pixels are never copied over the network stack.</summary>

@@ -150,6 +150,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
 
     public async Task<RunInfo> WaitBootAsync(RunInfo r, TimeSpan limit, CancellationToken ct = default)
     {
+        await StartAdbServerAsync(ct);
         var until = DateTimeOffset.UtcNow + limit;
         while (DateTimeOffset.UtcNow < until)
         {
@@ -158,6 +159,22 @@ public sealed class EmulatorHost(HalkaPaths paths)
             await Task.Delay(700, ct);
         }
         throw new HalkaException($"Android did not finish starting within {limit.TotalMinutes:0} minutes.\n{LogTail()}");
+    }
+
+    /// <summary>
+    /// Starts adb's background server without output pipes. If a later piped call had to start it, the server
+    /// could hold that pipe open and the call would appear to hang.
+    /// </summary>
+    async Task StartAdbServerAsync(CancellationToken ct)
+    {
+        var psi = new ProcessStartInfo(paths.AdbExe, "start-server") { UseShellExecute = false, CreateNoWindow = true };
+        foreach (var (k, v) in Env) psi.Environment[k] = v;
+        using var p = Process.Start(psi);
+        if (p is null) return;
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(TimeSpan.FromSeconds(15));
+        try { await p.WaitForExitAsync(cts.Token); }
+        catch (OperationCanceledException) { ct.ThrowIfCancellationRequested(); }
     }
 
     public string LogTail(int lines = 8)
@@ -191,6 +208,35 @@ public sealed class EmulatorHost(HalkaPaths paths)
     {
         using var c = await ConsoleClient.ConnectAsync(Need().ConsolePort, ct: ct);
         foreach (var cmd in commands) await c.SendAsync(cmd, ct);
+    }
+
+    /// <summary>Runs one line in Android's shell and returns what it printed.</summary>
+    public async Task<string> ShellAsync(string line, CancellationToken ct = default)
+    {
+        var res = await AdbAsync(Need(), TimeSpan.FromSeconds(60), ct, "shell", line);
+        var text = res.Text;
+        // Some Android tools report failure only in their text, with exit code 0.
+        if (res.Code != 0 || text.StartsWith("Failure", StringComparison.Ordinal) || text.Contains("No activities found to run"))
+            throw new HalkaException("Android answered: " + (res.Error + "\n" + text).Trim());
+        return text;
+    }
+
+    public async Task<string> ConsoleQueryAsync(string command, CancellationToken ct = default)
+    {
+        using var c = await ConsoleClient.ConnectAsync(Need().ConsolePort, ct: ct);
+        return await c.SendAsync(command, ct);
+    }
+
+    /// <summary>Hands the terminal over to adb, for interactive and streaming commands.</summary>
+    public async Task<int> AttachAdbAsync(IEnumerable<string> args, CancellationToken ct = default)
+    {
+        var psi = new ProcessStartInfo(paths.AdbExe) { UseShellExecute = false };
+        foreach (var a in (string[])["-s", Need().Serial, .. args]) psi.ArgumentList.Add(a);
+        foreach (var (k, v) in Env) psi.Environment[k] = v;
+        using var p = Process.Start(psi) ?? throw new HalkaException("Could not start adb.");
+        try { await p.WaitForExitAsync(ct); }
+        catch (OperationCanceledException) { if (!p.HasExited) p.Kill(true); throw; }
+        return p.ExitCode;
     }
 
     public async Task InstallApkAsync(string apk, CancellationToken ct = default)

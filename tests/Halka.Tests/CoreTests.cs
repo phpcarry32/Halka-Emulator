@@ -67,6 +67,7 @@ public class ConsoleCommandTests
         Assert.Equal("sms send +8801700000000 হ্যালো\\nworld", ConsoleCommands.Sms("+880 1700-000000", "হ্যালো\nworld"));
         Assert.Equal("geo fix 90.4125 23.8103", ConsoleCommands.Gps(23.8103, 90.4125));
         Assert.Equal(["gsm data off", "gsm voice off"], ConsoleCommands.Network("off"));
+        Assert.Contains("network speed 5g", ConsoleCommands.Network("5g"));
         Assert.Contains("network speed lte", ConsoleCommands.Network("4G"));
         Assert.Equal(["power capacity 40", "power ac off", "power status discharging"], ConsoleCommands.Battery(40, false));
     }
@@ -80,7 +81,7 @@ public class ConsoleCommandTests
         Assert.Throws<HalkaException>(() => ConsoleCommands.Gps(double.NaN, 0));
         Assert.Throws<HalkaException>(() => ConsoleCommands.Battery(101));
         Assert.Throws<HalkaException>(() => ConsoleCommands.Signal(5));
-        Assert.Throws<HalkaException>(() => ConsoleCommands.Network("5g"));
+        Assert.Throws<HalkaException>(() => ConsoleCommands.Network("6g"));
     }
 
     [Fact]
@@ -110,6 +111,31 @@ public class ConsoleCommandTests
         }
         await server;
         Assert.Equal(["auth secret", "gsm call 123", "bad"], got);
+    }
+}
+
+public class DeviceCommandTests
+{
+    [Fact]
+    public void Quotes_text_for_the_device_shell()
+    {
+        Assert.Equal("input text 'it'\\''s%s$(reboot)'", DeviceCommands.Text("it's $(reboot)"));
+        Assert.Equal("settings put global x '; reboot'", DeviceCommands.Setting(["set", "global", "x", "; reboot"]));
+        Assert.Equal("am start -a android.intent.action.VIEW -d 'https://a.b/?x=1&y=2'", DeviceCommands.Url("https://a.b/?x=1&y=2"));
+    }
+
+    [Fact]
+    public void Builds_and_validates()
+    {
+        Assert.Equal("svc wifi disable", DeviceCommands.Wifi("off"));
+        Assert.Equal("input keyevent KEYCODE_HOME", DeviceCommands.Key("Home"));
+        Assert.EndsWith("screen_brightness 127", DeviceCommands.Brightness("50"));
+        Assert.Throws<HalkaException>(() => DeviceCommands.Uninstall("com.a; reboot"));
+        Assert.Throws<HalkaException>(() => DeviceCommands.Tap("1", "$(x)"));
+        Assert.Throws<HalkaException>(() => DeviceCommands.Setting(["set", "global", "a b", "1"]));
+        Assert.Throws<HalkaException>(() => DeviceCommands.Setting(["get", "nowhere", "a"]));
+        Assert.Throws<HalkaException>(() => DeviceCommands.Dark("maybe"));
+        Assert.Throws<HalkaException>(() => DeviceCommands.Text("বাংলা"));
     }
 }
 
