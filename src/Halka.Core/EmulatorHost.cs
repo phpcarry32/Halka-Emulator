@@ -170,7 +170,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
             if (await IsBootedAsync(r, ct))
             {
                 // On a slow PC the file storage comes up a little after "boot completed".
-                try { await AdbAsync(r, TimeSpan.FromSeconds(40), ct, "shell", "i=0; until [ -d /sdcard/Android ] || [ $i -ge 60 ]; do sleep 0.5; i=$((i+1)); done"); }
+                try { await AdbAsync(r, TimeSpan.FromSeconds(100), ct, "shell", "f=/sdcard/Download/.halka-ready; i=0; until (echo 1 > $f && rm $f) 2>/dev/null || [ $i -ge 180 ]; do sleep 0.5; i=$((i+1)); done"); }
                 catch (HalkaException) { }
                 return r;
             }
@@ -337,7 +337,13 @@ public sealed class EmulatorHost(HalkaPaths paths)
         var r = Need();
         const string remote = "/sdcard/halka-record.mp4";
         var rec = await AdbAsync(r, TimeSpan.FromSeconds(seconds + 30), ct, "shell", "screenrecord", "--time-limit", seconds.ToString(), remote);
-        if (rec.Code != 0) throw new HalkaException("Recording failed. " + rec.Error);
+        // The video encoder sometimes is not ready at the first request on a busy PC.
+        if (rec.Code != 0)
+        {
+            await Task.Delay(2000, ct);
+            rec = await AdbAsync(r, TimeSpan.FromSeconds(seconds + 30), ct, "shell", "screenrecord", "--time-limit", seconds.ToString(), remote);
+        }
+        if (rec.Code != 0) throw new HalkaException($"Recording failed. {rec.Text} {rec.Error}".Trim());
         file = OutputPath(file, "mp4");
         var pull = await AdbAsync(r, TimeSpan.FromMinutes(2), ct, "pull", remote, file);
         await AdbAsync(r, TimeSpan.FromSeconds(10), ct, "shell", "rm", remote);

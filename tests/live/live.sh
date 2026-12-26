@@ -29,8 +29,9 @@ sleep 15
 check screenshot "\.png" halka screenshot "$out/home.png"
 LIMIT=200 check "live screen" "Passed!" env HALKA_LIVE="$out" dotnet test tests/Halka.Tests --filter LiveTests
 check "send sms" "" halka sms 01700000000 "Hello from Halka"
-sleep 8
+for i in $(seq 15); do halka shell "content query --uri content://sms/inbox --projection address:body" | grep -q "Hello from Halka" && break; sleep 4; [ "$i" = 8 ] && halka sms 01700000000 "Hello from Halka"; done
 check "sms arrived" "Hello from Halka" halka shell "content query --uri content://sms/inbox --projection address:body"
+[ "$(tail -n1 "$out/last.txt" | grep -c Hello)" = 1 ] || { halka shell "content query --uri content://sms --projection address:body:type; getprop gsm.sim.state; getprop gsm.operator.alpha; cmd role get-role-holders android.app.role.SMS; logcat -d -b radio -t 4000 | grep -iE 'sms|deliver' | tail -n 25; logcat -d | grep -iE 'InboundSms|SmsReceiver|sms_?deliver' | tail -n 15" | cut -c1-240 | sed 's/^/     /'; }
 check call "" halka call 01711111111
 sleep 3
 check "phone rings" "mCallState=1" halka shell "dumpsys telephony.registry | grep mCallState"

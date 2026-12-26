@@ -27,7 +27,8 @@ public static partial class PcMemory
     /// <summary>Refuses a start that would push the PC into swapping, which is what makes everything freeze.</summary>
     public static void Require(HalkaConfig c)
     {
-        var need = (c.RamMb + 512L) << 20;
+        // Measured: the engine itself needs about 1 GB on top, and more with Google Play.
+        var need = (c.RamMb + (AndroidImage.TypeOf(c.Image ?? AndroidImage.Original) == "light" ? 1024L : 1536L)) << 20;
         if (Free() is { } free && free < need)
             throw new HalkaException($"Only {free / 1073741824.0:0.0} GB of memory is free and this device needs about {need / 1073741824.0:0.0} GB. "
                 + "Close some programs or stop another device.");

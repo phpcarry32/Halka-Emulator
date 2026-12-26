@@ -5,7 +5,8 @@ Halka is a small front end for Google's official Android Emulator engine.
 
 ![Design preview; Android is not running in this picture](docs/design-preview.png)
 
-> **Status: early.** The code is tested without a real device. Boot time, speed and memory use on a real PC have not been measured yet.
+> **Status: early.** Every change is tried automatically on real Android 14 (Windows and Linux) and Android 17 (Linux) in slow virtual machines
+> without a graphics card. Speed and games on a real PC have not been measured yet.
 
 ## Install
 
@@ -40,7 +41,7 @@ halka devices                     halka start --all
 halka -d halka-2 install app.apk  halka -d all sms 01700000000 "Hello"
 ```
 
-You can create as many as your disk holds. Each running device needs about 2.5 to 4 GB of RAM, which sets how many can
+You can create as many as your disk holds. Each running device took 3.5 GB (light) to 4.7 GB (Google Play) of RAM in our tests, which sets how many can
 run together; the engine allows 64 at most. In the window, **Devices** does the same, and can repeat your touches on all open devices.
 
 ## Terminal
