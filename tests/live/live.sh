@@ -164,6 +164,7 @@ for i in $(seq 30); do [ "$(timeout 20 halka shell "getprop sys.boot_completed" 
 check "restart inside Android" same bash -c "cmp '$HALKA_HOME/run/halka.json' '$out/run-before.json' && ! grep -q restarted '$out/watch2.txt' && echo same"
 timeout 20 halka shell "svc power shutdown" > /dev/null 2>&1; sleep 45
 check "power off inside Android" Stopped bash -c "halka status || true"
+for i in $(seq 12); do kill -0 $watch 2> /dev/null || break; sleep 5; done; cat "$out/watch2.txt"
 check "it was not started again" fine bash -c "! grep -q restarted '$out/watch2.txt' && ! kill -0 $watch 2> /dev/null && echo fine"
 kill $watch 2> /dev/null; wait $watch 2> /dev/null
 LIMIT=640 check "start after power off" Ready halka start

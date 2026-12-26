@@ -51,6 +51,26 @@ public class ConfigTests
         Assert.Equal("halka-2", d.Clone("halka"));
     }
 
+    /// <summary>Runs the real command with stand-ins for Android's programs.</summary>
+    [Theory]
+    [InlineData("Application Not Responding: system", "tap 216 973")]
+    [InlineData("com.android.launcher3/.Launcher", "")]
+    public async Task Wait_is_pressed_only_when_Android_does_not_answer(string focus, string tapped)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var dir = Directory.CreateTempSubdirectory("halka-wait-").FullName;
+        var command = DeviceCommands.PressWait.Replace("/data/local/tmp", dir);
+        var r = await Shell.RunAsync("/bin/sh", ["-c", $$"""
+            dumpsys() { echo '  mCurrentFocus=Window{1 u0 {{focus}}}'; }
+            uiautomator() { echo '<node resource-id="android:id/aerr_close" bounds="[52,860][380,900]" /><node text="Wait" resource-id="android:id/aerr_wait" class="android.widget.Button" bounds="[52,930][380,1016]" /></hierarchy>' > $2; }
+            input() { echo "$@"; }
+            {{command}}
+            true
+            """], TimeSpan.FromSeconds(10));
+        Assert.Equal(tapped, r.Text.Trim());
+        Directory.Delete(dir, true);
+    }
+
     [Theory]
     [InlineData("  mCurrentFocus=null", false)]
     [InlineData("  mCurrentFocus=Window{4c1 u0 com.android.settings/com.android.settings.FallbackHome}", false)]

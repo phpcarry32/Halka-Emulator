@@ -84,6 +84,14 @@ public static partial class DeviceCommands
     public static string Proxy(string v) => v == "off" ? "settings put global http_proxy :0"
         : HostPort().IsMatch(v) ? "settings put global http_proxy " + v : throw new HalkaException("Proxy must be host:port, or off.");
 
+    /// <summary>
+    /// A slow computer can make Android say that it does not answer itself, with "Close app" and "Wait". The message stays
+    /// for ever and covers the home screen, so this presses "Wait", found by its name in every language.
+    /// </summary>
+    public const string PressWait = "if dumpsys window | grep mCurrentFocus | grep -q 'Not Responding: '; then f=/data/local/tmp/halka-ui.xml; "
+        + "uiautomator dump $f > /dev/null 2>&1; set -- $(sed -n 's/.*aerr_wait\"[^>]*bounds=\"\\[\\([0-9]*\\),\\([0-9]*\\)\\]\\[\\([0-9]*\\),\\([0-9]*\\)\\]\".*/\\1 \\2 \\3 \\4/p' $f); "
+        + "rm -f $f; [ $# = 4 ] && input tap $((($1 + $3) / 2)) $((($2 + $4) / 2)); fi";
+
     [GeneratedRegex(@"^[A-Za-z]+(/[A-Za-z0-9_+-]+)+$")] private static partial Regex Zone();
     /// <summary>A phone on a desk turns its screen off after a minute; here that would only look like a black, broken window.</summary>
     public const string StayAwake = "svc power stayon true; settings put system screen_off_timeout 2147483647; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard";

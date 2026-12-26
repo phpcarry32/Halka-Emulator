@@ -385,7 +385,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
                 if (clock.Elapsed > nudge)
                 {
                     nudge += TimeSpan.FromSeconds(20);
-                    await AdbAsync(r, TimeSpan.FromSeconds(20), ct, "shell", "am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null; input keyevent KEYCODE_HOME");
+                    await AdbAsync(r, TimeSpan.FromSeconds(20), ct, "shell", DeviceCommands.PressWait + "; input keyevent KEYCODE_HOME");
                 }
             }
             catch (HalkaException) { }
