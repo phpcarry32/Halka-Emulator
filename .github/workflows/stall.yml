@@ -11,14 +11,14 @@ jobs:
       fail-fast: false
       matrix:
         copy: [1, 2, 3]
-        picture: [with, without]
+        disk: ['C:', 'D:']
     runs-on: windows-latest
     timeout-minutes: 45
     env:
       AVALONIA_TELEMETRY_OPTOUT: 1
       DOTNET_CLI_TELEMETRY_OPTOUT: 1
       # Many people have a space in their user name.
-      HALKA_HOME: 'C:\halka home'
+      HALKA_HOME: '${{ matrix.disk }}\halka home'
     defaults:
       run:
         shell: bash
@@ -32,20 +32,16 @@ jobs:
           mkdir -p out/live && curl -sSfL -o out/live/app.apk https://f-droid.org/F-Droid.apk
       - run: |
           set +e +o pipefail
-          n=$(grep -n '^check "timezone is set"' tests/live/live.sh | cut -d: -f1)
-          head -n "$n" tests/live/live.sh > tests/live/part.sh
-          [ "${{ matrix.picture }}" = without ] && sed -i '/^.*check "live screen"/d' tests/live/part.sh
-          sed -i 's/^check "timezone is set".*/&\nsys/; s/^check "home screen is there"/sys() { echo "SYSTEM $(halka shell "pidof system_server; getprop sys.boot.reason; uptime" | tr "\\n" " ")"; }\nsys\nhalka adb root; sleep 3; halka shell "logcat -G 16M"\n&/' tests/live/part.sh
-          cat >> tests/live/part.sh <<'E'
-          sleep 45; sys
-          halka shell "ls -la /data/anr; dumpsys dropbox | grep -iE 'system_server|watchdog|crash|anr'"
-          for t in system_server_watchdog system_server_crash SYSTEM_TOMBSTONE; do echo "== $t"; halka shell "dumpsys dropbox --print $t" | head -n 260; done
-          echo "== logcat"; halka shell "logcat -b all -d -v time" | grep -iE "watchdog|FATAL EXCEPTION|beginning of crash|AndroidRuntime|zygote.*exit|lmkd|lowmemorykiller|killinfo|am_wtf|Slow operation|blocked|tombstone|DEBUG +\(|signal [0-9]+" | tail -n 90 | cut -c1-240
-          E
-          cat > tests/live/watch.sh <<'E'
-          look() { halka shell "p=\$(pidof system_server); cmd alarm set-timezone $1 < /dev/null > /dev/null 2>&1 & i=0; p=\$(pidof system_server); while [ \$i -lt 240 ]; do [ \"\$(getprop persist.sys.timezone)\" = $1 ] && break; [ \$i = 12 -o \$i = 28 ] && { echo \"== STUCK \$i\"; date; debuggerd -j \$p; top -b -n 1 -m 12; }; sleep 0.25; i=\$((i+1)); done; echo \"LOOK $1 tries \$i\"" > "$out/look.txt" 2>&1; grep LOOK "$out/look.txt"; grep -q STUCK "$out/look.txt" && { echo "TRACE"; cat "$out/look.txt"; echo "TRACE END"; }; }
-          E
-          sed -i '/^check timezone /{r tests/live/watch.sh
-          s/.*/date/}' tests/live/part.sh
-          sed -i 's/^check "timezone is set".*/look Asia\/Dhaka; date; halka font 1.2; look Asia\/Tokyo; halka volume 60; look Asia\/Dhaka/' tests/live/part.sh
-          bash tests/live/part.sh out/cli out/live 14 light
+          export MSYS_NO_PATHCONV=1
+          PATH=$PWD/out/cli:$PATH
+          yes yes | halka setup --android 14 --type light | tail -n 1
+          halka config gpu swiftshader_indirect; halka config cores 3
+          halka start | tail -n 1
+          cat "$HALKA_HOME/avd/halka.avd/emu-launch-params.txt" 2> /dev/null | tr '\n' ' ' | cut -c1-600; echo
+          powershell -c "(Get-CimInstance Win32_Process -Filter \"Name='qemu-system-x86_64.exe'\").CommandLine" | tr ' ' '\n' | grep -iE "drive|cache|aio|iothread" | head -12
+          grep -iE "cache=|aio=|iothread" "$HALKA_HOME/logs/halka.log" | cut -c1-300 | head
+          halka adb root; sleep 3
+          halka shell 'mount | grep " /data "; i=0; while [ $i -lt 14 ]; do a=$(date +%s%N); setprop persist.halka.t $i; b=$(date +%s%N); sync; c=$(date +%s%N); set -- $(grep -E " (vd|dm-)" /proc/diskstats | awk "{r+=\$6; w+=\$10; f+=\$19} END{print int(r/2048), int(w/2048), f}"); echo "PROP $(( (b-a)/1000000 )) ms, SYNC $(( (c-b)/1000000 )) ms, read $1 MB, written $2 MB, $(grep Dirty /proc/meminfo)"; i=$((i+1)); sleep 5; done'
+          halka shell 'for c in /data/local/tmp/x; do time dd if=/dev/zero of=$c bs=1M count=200 conv=fsync; rm $c; done' 2>&1 | grep -E "copied|real"
+          powershell -c "\$f='${{ matrix.disk }}\x.bin'; \$b=New-Object byte[] 1048576; \$w=[Diagnostics.Stopwatch]::StartNew(); \$s=[IO.File]::Create(\$f); 1..200|%{\$s.Write(\$b,0,\$b.Length)}; \$s.Flush(\$true); 'host 200 MB and flush: '+\$w.ElapsedMilliseconds; \$w.Restart(); 1..50|%{\$s.Write(\$b,0,4096);\$s.Flush(\$true)}; 'host 50 small flushes: '+\$w.ElapsedMilliseconds; \$s.Close()"
+          halka stop

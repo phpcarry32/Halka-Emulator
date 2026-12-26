@@ -473,6 +473,14 @@ public class UsageTests
 
 public class HostTests
 {
+    [Theory]
+    [InlineData("adb: error: failed to get feature set: device offline", true)]
+    [InlineData("error: device 'emulator-5554' not found", true)]
+    [InlineData("error: device 'emulator-5556' not found", false)]
+    [InlineData("cat: /sdcard/x: No such file or directory", false)]
+    public void A_dropped_connection_is_told_apart(string error, bool away) =>
+        Assert.Equal(away, EmulatorHost.IsReconnecting(error, "emulator-5554"));
+
     [Fact]
     public void Picks_free_ports() => Assert.Equal((5558, 8558), EmulatorHost.PickPorts(new HashSet<int> { 5555, 8556 }));
 

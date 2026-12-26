@@ -245,12 +245,27 @@ public sealed class EmulatorHost(HalkaPaths paths)
         File.Delete(paths.RunFile);
     }
 
-    public Task<ShellResult> AdbAsync(RunInfo r, TimeSpan timeout, CancellationToken ct, params string[] args) =>
-        Shell.RunAsync(paths.AdbExe, ["-s", r.Serial, .. args], timeout, Env, ct);
+    public async Task<ShellResult> AdbAsync(RunInfo r, TimeSpan timeout, CancellationToken ct, params string[] args)
+    {
+        for (var i = 0; ; i++)
+        {
+            var res = await Shell.RunAsync(paths.AdbExe, ["-s", r.Serial, .. args], timeout, Env, ct);
+            if (i == 10 || res.Code == 0 || !IsReconnecting(res.Error, r.Serial)) return res;
+            await Task.Delay(500, ct);
+        }
+    }
+
+    /// <summary>
+    /// When another program has just restarted adb, the phone is away for a second or two. adb then refuses before it does
+    /// anything, so the same command can safely be given again.
+    /// </summary>
+    public static bool IsReconnecting(string error, string serial) =>
+        error.Contains("device offline") || error.Contains($"device '{serial}' not found");
 
     public async Task<bool> IsBootedAsync(RunInfo r, CancellationToken ct = default)
     {
-        try { return (await AdbAsync(r, TimeSpan.FromSeconds(8), ct, "shell", "getprop", "sys.boot_completed")).Text == "1"; }
+        // Asked again and again by its callers, so one try is enough here.
+        try { return (await Shell.RunAsync(paths.AdbExe, ["-s", r.Serial, "shell", "getprop", "sys.boot_completed"], TimeSpan.FromSeconds(8), Env, ct)).Text == "1"; }
         catch (HalkaException) { return false; }
     }
 
@@ -437,6 +452,8 @@ public sealed class EmulatorHost(HalkaPaths paths)
     /// <summary>Hands the terminal over to adb, for interactive and streaming commands.</summary>
     public async Task<int> AttachAdbAsync(IEnumerable<string> args, CancellationToken ct = default)
     {
+        // What this command prints goes straight to the terminal, so a lost connection has to be noticed before it.
+        await AdbAsync(Need(), TimeSpan.FromSeconds(10), ct, "get-state");
         var psi = new ProcessStartInfo(paths.AdbExe) { UseShellExecute = false };
         foreach (var a in (string[])["-s", Need().Serial, .. args]) psi.ArgumentList.Add(a);
         foreach (var (k, v) in Env) psi.Environment[k] = v;
