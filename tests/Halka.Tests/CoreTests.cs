@@ -473,6 +473,13 @@ public class UsageTests
 
 public class HostTests
 {
+    [Fact]
+    public void Switching_off_inside_Android_is_not_a_crash()
+    {
+        Assert.True(EmulatorHost.SwitchedOff("INFO         | removeAll\nWARNING      | Netsim Wifi dns:///localhost:51138 is gone due to Stream removed (CANCELLED)"));
+        Assert.False(EmulatorHost.SwitchedOff("INFO         | Boot completed in 62592 ms\nINFO         | Increasing screen off timeout, logcat buffer size to 2M."));
+    }
+
     [Theory]
     [InlineData("adb: error: failed to get feature set: device offline", true)]
     [InlineData("error: device 'emulator-5554' not found", true)]

@@ -152,6 +152,17 @@ sleep 3
 LIMIT=640 check "start after a crash" Ready halka start
 check "file survived the crash" precious halka shell "cat /sdcard/Download/note2.txt"
 check "older file too" hello halka shell "cat /sdcard/Download/note.txt"
+# Restart and Power off in Android's own menu, while Halka watches.
+timeout 330 halka start --watch > "$out/watch2.txt" 2>&1 & watch=$!
+sleep 8; cp "$HALKA_HOME/run/halka.json" "$out/run-before.json"
+timeout 20 halka shell "svc power reboot" > /dev/null 2>&1; sleep 25
+for i in $(seq 30); do [ "$(timeout 20 halka shell "getprop sys.boot_completed" 2> /dev/null | tr -d '\r')" = 1 ] && break; sleep 5; done
+check "restart inside Android" same bash -c "cmp '$HALKA_HOME/run/halka.json' '$out/run-before.json' && ! grep -q restarted '$out/watch2.txt' && echo same"
+timeout 20 halka shell "svc power shutdown" > /dev/null 2>&1; sleep 45
+check "power off inside Android" Stopped bash -c "halka status || true"
+check "it was not started again" fine bash -c "! grep -q restarted '$out/watch2.txt' && ! kill -0 $watch 2> /dev/null && echo fine"
+kill $watch 2> /dev/null; wait $watch 2> /dev/null
+LIMIT=640 check "start after power off" Ready halka start
 LIMIT=200 check "stop again" Stopped halka stop
 LIMIT=200 check clone "halka-2" halka clone halka
 # The compiler's helpers from the build step hold memory that two devices need.

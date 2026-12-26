@@ -580,7 +580,8 @@ public sealed class EmulatorHost(HalkaPaths paths)
     /// A busy PC, or another program that restarted adb, can make a healthy phone look dead. Restarting it then would
     /// throw away what the person is doing, so the connection is renewed and Android gets a second, longer chance.
     /// </summary>
-    async Task<bool> IsAliveAsync(RunInfo r, CancellationToken ct)
+    /// <returns>Null while Android restarts itself: it answers but is not ready yet, or has not come back to adb.</returns>
+    async Task<bool?> IsAliveAsync(RunInfo r, CancellationToken ct)
     {
         if (await IsBootedAsync(r, ct)) return true;
         try
@@ -588,16 +589,23 @@ public sealed class EmulatorHost(HalkaPaths paths)
             await StartAdbServerAsync(ct);
             await Shell.RunAsync(paths.AdbExe, ["reconnect", "offline"], TimeSpan.FromSeconds(10), Env, ct);
             await Task.Delay(2000, ct);
-            return (await AdbAsync(r, TimeSpan.FromSeconds(25), ct, "shell", "getprop", "sys.boot_completed")).Text == "1";
+            var res = await AdbAsync(r, TimeSpan.FromSeconds(25), ct, "shell", "getprop", "sys.boot_completed");
+            return res.Code == 0 ? res.Text == "1" ? true : null : IsReconnecting(res.Error, r.Serial) ? null : false;
         }
         catch (HalkaException) { return false; }
     }
+
+    /// <summary>
+    /// The engine says goodbye when Android was switched off from its own menu. When it crashes or is killed it says nothing.
+    /// </summary>
+    public static bool SwitchedOff(string endOfLog) => endOfLog.Contains("is gone due to Stream removed");
 
     /// <summary>Runs until cancelled, restarting the device when it stops answering.</summary>
     public async Task WatchAsync(bool embedded, Action<WatchdogAction> onAction, CancellationToken ct)
     {
         var policy = new WatchdogPolicy();
         var flushed = Stopwatch.StartNew();
+        var restarting = new Stopwatch();
         while (!ct.IsCancellationRequested)
         {
             await Task.Delay(TimeSpan.FromSeconds(5), ct);
@@ -609,7 +617,16 @@ public sealed class EmulatorHost(HalkaPaths paths)
                 if (WasStopped) return;
                 continue;
             }
-            var action = policy.Observe(r is not null && await IsAliveAsync(r, ct), DateTimeOffset.UtcNow);
+            if (r is null && SwitchedOff(LogTail(6))) { File.Delete(paths.RunFile); return; }
+            var alive = r is null ? false : await IsAliveAsync(r, ct);
+            if (alive is null)
+            {
+                // Restart in Android's own menu takes a minute or more. Starting it over would only make that longer.
+                restarting.Start();
+                if (restarting.Elapsed < TimeSpan.FromMinutes(4)) continue;
+            }
+            restarting.Reset();
+            var action = policy.Observe(alive == true, DateTimeOffset.UtcNow);
             if (action == WatchdogAction.None)
             {
                 // Then a crash or a power cut costs a minute of work at most.
