@@ -27,6 +27,28 @@ public class ConfigTests
     }
 
     [Fact]
+    public async Task A_helper_that_keeps_the_pipe_open_cannot_hang_a_call()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var t = System.Diagnostics.Stopwatch.StartNew();
+        // The answer arrives although a child still holds the pipe, as adb's background server does.
+        Assert.Equal("hi", (await Shell.RunAsync("/bin/sh", ["-c", "echo hi; sleep 20 &"], TimeSpan.FromSeconds(10))).Text);
+        await Assert.ThrowsAsync<HalkaException>(() => Shell.RunAsync("/bin/sh", ["-c", "sleep 20"], TimeSpan.FromSeconds(1)));
+        Assert.True(t.Elapsed < TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public void Clone_waits_until_files_are_on_the_disk()
+    {
+        using var h = new TempHome();
+        var d = new DeviceManager(h.Paths);
+        Directory.CreateDirectory(Path.Combine(h.Paths.AvdDir, "snapshots", "default_boot"));
+        Assert.Contains("not on the disk", Assert.Throws<HalkaException>(() => d.Clone("halka")).Message);
+        File.WriteAllText(h.Paths.WrittenFile, "");
+        Assert.Equal("halka-2", d.Clone("halka"));
+    }
+
+    [Fact]
     public void One_device_starts_on_a_pc_with_little_free_memory()
     {
         var c = new HalkaConfig { RamMb = 2560, Image = AndroidImage.Original };
@@ -333,7 +355,7 @@ public class CliTests
         Assert.Equal(0, (await Run(h, "config", "ram", "3072")).Item1);
         Assert.Equal("3072", (await Run(h, "config", "ram")).Item2.Trim());
         Assert.Equal(3, (await Run(h, "status")).Item1);
-        Assert.Contains("0.2.5", (await Run(h, "version")).Item2);
+        Assert.Contains("0.2.6", (await Run(h, "version")).Item2);
     }
 
     [Theory]

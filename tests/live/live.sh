@@ -16,6 +16,7 @@ check() {
   local t=$SECONDS text code
   timeout "${LIMIT:-60}" "$@" > "$out/last.txt" 2>&1 < /dev/null; code=$?
   text=$(tr '\r' '\n' < "$out/last.txt")
+  [ -r /proc/meminfo ] && name="$name [$(awk '/MemAvailable/{printf "%d", $2/1024}' /proc/meminfo) MB free]"
   if [ $code -eq 0 ] && grep -qE -- "$want" <<<"$text"; then echo "PASS $name ($((SECONDS - t)) s) $(tail -n1 <<<"$text" | cut -c1-120)"
   else bad=$((bad + 1)); echo "FAIL $name (code $code, $((SECONDS - t)) s)"; tail -n 12 <<<"$text" | cut -c1-300 | sed 's/^/     /'; fi
 }

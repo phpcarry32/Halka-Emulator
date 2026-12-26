@@ -34,6 +34,8 @@ public sealed class HalkaPaths
     public string AdbExe => Path.Combine(Sdk, "platform-tools", Exe("adb"));
     public string ImageFolder(string image) => Path.Combine(Sdk, "system-images", AndroidImage.FolderOf(image));
     public string AvdDir => Path.Combine(Avds, Device + ".avd");
+    /// <summary>Present while the device is off and every file inside Android has reached the disk.</summary>
+    public string WrittenFile => Path.Combine(AvdDir, "halka-written");
     public string AvdIni => Path.Combine(Avds, Device + ".ini");
 
     public bool HasImage(string? image) =>

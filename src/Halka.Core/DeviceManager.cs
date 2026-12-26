@@ -81,6 +81,8 @@ public sealed partial class DeviceManager(HalkaPaths paths)
         var src = Need(from);
         if (new EmulatorHost(src).Current() is not null)
             throw new HalkaException($"Stop '{src.Device}' first, so that its data can be copied safely.");
+        if (Directory.Exists(Path.Combine(src.AvdDir, "snapshots", "default_boot")) && !File.Exists(src.WrittenFile))
+            throw new HalkaException($"The newest files of '{src.Device}' are not on the disk yet. Start it once, stop it, then clone it.");
         var dst = Fresh(name, src.Device);
         if (Directory.Exists(src.AvdDir))
         {

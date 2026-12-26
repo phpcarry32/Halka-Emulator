@@ -112,6 +112,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
         foreach (var other in new DeviceManager(paths).List())
             if (new EmulatorHost(paths.For(other)).Current() is { } o) busy.UnionWith([o.ConsolePort, o.ConsolePort + 1, o.GrpcPort]);
         var (console, grpc) = again is null ? PickPorts(busy) : (again.ConsolePort, again.GrpcPort);
+        File.Delete(paths.WrittenFile);
         using var p = Detached.Start(paths.EmulatorExe, BuildArgs(paths.Device, config, console, grpc, embedded, again is not null), Env, paths.LogFile);
         var info = new RunInfo(p.Id, console, grpc, new DateTimeOffset(p.StartTime.ToUniversalTime()), embedded);
         AtomicFile.Write(paths.RunFile, JsonSerializer.Serialize(info, HalkaJson.Default.RunInfo));
@@ -122,8 +123,15 @@ public sealed class EmulatorHost(HalkaPaths paths)
     {
         if (Current() is not { } r) { File.Delete(paths.RunFile); return; }
         // Android keeps new files in memory for a while. Written out first, they survive whatever happens next.
-        try { await AdbAsync(r, TimeSpan.FromSeconds(20), ct, "shell", "sync"); }
-        catch (HalkaException) { }
+        // Without this only the quick-start snapshot holds them, and a clone or a fresh start would find empty files.
+        for (var i = 0; i < 2; i++)
+            try
+            {
+                if ((await AdbAsync(r, TimeSpan.FromSeconds(60), ct, "shell", "sync && echo written")).Text != "written") break;
+                File.WriteAllText(paths.WrittenFile, "");
+                break;
+            }
+            catch (HalkaException) { }
         // An engine that has only just started does not listen yet, so ask again for a while.
         var asked = false;
         for (var i = 0; i < 15 && !asked && Current() is not null; i++)

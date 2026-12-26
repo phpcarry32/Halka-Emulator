@@ -35,7 +35,14 @@ jobs:
           dotnet publish src/Halka.Cli -c Release -o out/cli
           mkdir -p out/live && curl -sSfL -o out/live/app.apk https://f-droid.org/F-Droid.apk
       - name: Try everything
-        run: xvfb-run -a tests/live/live.sh out/cli out/live ${{ matrix.android }} ${{ matrix.type }}
+        run: |
+          dotnet build tests/Halka.Tests > /dev/null; dotnet build-server shutdown > /dev/null
+          # A machine without memory stops answering and takes its log with it, so end the test before that.
+          (while sleep 2; do
+            free=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)
+            [ "$free" -lt 130 ] && { echo "OUT OF MEMORY: $free MB left"; ps -eo rss,args --sort=-rss | head -8 | cut -c1-120; pkill -9 qemu-system; sleep 10; }
+          done) &
+          timeout 2100 xvfb-run -a tests/live/live.sh out/cli out/live ${{ matrix.android }} ${{ matrix.type }}
       - name: Pictures and logs
         if: always()
         run: |
