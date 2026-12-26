@@ -276,7 +276,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         catch (HalkaException) when (!ct.IsCancellationRequested)
         {
             EndSession();
-            _host.Kill(r);
+            _host.Kill(_host.Current() ?? r);
             Phase = Phase.Off;
             throw;
         }

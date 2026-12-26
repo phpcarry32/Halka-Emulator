@@ -7,7 +7,7 @@ using System.Text.Json;
 
 namespace Halka.Core;
 
-public sealed record RunInfo(int Pid, int ConsolePort, int GrpcPort, DateTimeOffset StartedAt)
+public sealed record RunInfo(int Pid, int ConsolePort, int GrpcPort, DateTimeOffset StartedAt, bool Hidden = true)
 {
     public string Serial => $"emulator-{ConsolePort}";
 }
@@ -27,7 +27,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
         ["ANDROID_EMULATOR_HOME"] = paths.Home,
     };
 
-    public static List<string> BuildArgs(string device, HalkaConfig c, int consolePort, int grpcPort, bool embedded)
+    public static List<string> BuildArgs(string device, HalkaConfig c, int consolePort, int grpcPort, bool embedded, bool fresh = false)
     {
         var a = new List<string>
         {
@@ -37,6 +37,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
             "-no-boot-anim", "-no-metrics",
         };
         if (!c.QuickBoot) a.Add("-no-snapshot");
+        else if (fresh) a.Add("-no-snapshot-load");
         // Halka draws the screen itself; the engine's own window stays hidden.
         if (embedded) a.Add("-qt-hide-window");
         // For troubleshooting and for machines without hardware acceleration, e.g. HALKA_EMULATOR_ARGS="-accel off".
@@ -92,7 +93,8 @@ public sealed class EmulatorHost(HalkaPaths paths)
             catch (IOException) when (i < 100) { Thread.Sleep(50); }
     }
 
-    public RunInfo Start(HalkaConfig config, bool embedded)
+    /// <param name="again">Starts Android from the beginning on the ports of this earlier run, instead of from the quick-start snapshot.</param>
+    public RunInfo Start(HalkaConfig config, bool embedded, RunInfo? again = null)
     {
         if (!paths.HasImage(config.Image))
             throw new HalkaException($"{AndroidImage.TitleOf(config.Image ?? "")} is not installed yet. Run: halka {(paths.Device == HalkaPaths.DefaultDevice ? "" : $"-d {paths.Device} ")}setup");
@@ -109,9 +111,9 @@ public sealed class EmulatorHost(HalkaPaths paths)
         var busy = BusyPorts();
         foreach (var other in new DeviceManager(paths).List())
             if (new EmulatorHost(paths.For(other)).Current() is { } o) busy.UnionWith([o.ConsolePort, o.ConsolePort + 1, o.GrpcPort]);
-        var (console, grpc) = PickPorts(busy);
-        using var p = Detached.Start(paths.EmulatorExe, BuildArgs(paths.Device, config, console, grpc, embedded), Env, paths.LogFile);
-        var info = new RunInfo(p.Id, console, grpc, new DateTimeOffset(p.StartTime.ToUniversalTime()));
+        var (console, grpc) = again is null ? PickPorts(busy) : (again.ConsolePort, again.GrpcPort);
+        using var p = Detached.Start(paths.EmulatorExe, BuildArgs(paths.Device, config, console, grpc, embedded, again is not null), Env, paths.LogFile);
+        var info = new RunInfo(p.Id, console, grpc, new DateTimeOffset(p.StartTime.ToUniversalTime()), embedded);
         AtomicFile.Write(paths.RunFile, JsonSerializer.Serialize(info, HalkaJson.Default.RunInfo));
         return info;
     }
@@ -122,14 +124,18 @@ public sealed class EmulatorHost(HalkaPaths paths)
         // Android keeps new files in memory for a while. Written out first, they survive whatever happens next.
         try { await AdbAsync(r, TimeSpan.FromSeconds(20), ct, "shell", "sync"); }
         catch (HalkaException) { }
-        try
-        {
-            using var c = await ConsoleClient.ConnectAsync(r.ConsolePort, ct: ct);
-            await c.SendAsync("kill", ct);
-        }
-        catch (HalkaException) { }
+        // An engine that has only just started does not listen yet, so ask again for a while.
+        var asked = false;
+        for (var i = 0; i < 15 && !asked && Current() is not null; i++)
+            try
+            {
+                using var c = await ConsoleClient.ConnectAsync(r.ConsolePort, ct: ct);
+                await c.SendAsync("kill", ct);
+                asked = true;
+            }
+            catch (HalkaException) { await Task.Delay(1000, ct); }
         // Saving the quick-boot snapshot takes a while; only force it after that.
-        for (var i = 0; i < 360 && Current() is not null; i++) await Task.Delay(500, ct);
+        for (var i = 0; asked && i < 360 && Current() is not null; i++) await Task.Delay(500, ct);
         Kill(r);
     }
 
@@ -160,10 +166,16 @@ public sealed class EmulatorHost(HalkaPaths paths)
         return DateTimeOffset.UtcNow - r.StartedAt < WatchdogPolicy.BootLimit ? EmulatorState.Booting : EmulatorState.NotResponding;
     }
 
+    static readonly TimeSpan QuickStartLimit = TimeSpan.FromSeconds(120);
+
+    /// <summary>Waits until Android can be used. The serial and ports stay the same even if it had to be started again.</summary>
     public async Task<RunInfo> WaitBootAsync(RunInfo r, TimeSpan limit, CancellationToken ct = default)
     {
         await StartAdbServerAsync(ct);
         var until = DateTimeOffset.UtcNow + limit;
+        var clock = Stopwatch.StartNew();
+        var nudge = TimeSpan.FromSeconds(20);
+        var canRestart = true;
         while (DateTimeOffset.UtcNow < until)
         {
             if (Current() is null) throw new HalkaException($"The emulator closed while starting.\n{LogTail()}");
@@ -173,6 +185,22 @@ public sealed class EmulatorHost(HalkaPaths paths)
                 try { await AdbAsync(r, TimeSpan.FromSeconds(100), ct, "shell", "f=/sdcard/Download/.halka-ready; i=0; until (echo 1 > $f && rm $f) 2>/dev/null || [ $i -ge 180 ]; do sleep 0.5; i=$((i+1)); done"); }
                 catch (HalkaException) { }
                 return r;
+            }
+            if (clock.Elapsed > nudge)
+            {
+                nudge += TimeSpan.FromSeconds(20);
+                // adb sometimes keeps a dead connection to a device that came back on the same port.
+                try { await Shell.RunAsync(paths.AdbExe, ["reconnect", "offline"], TimeSpan.FromSeconds(10), Env, ct); }
+                catch (HalkaException) { }
+                // A quick start takes seconds. If Android is still silent, the saved state is hung: start it from the beginning.
+                if (canRestart && clock.Elapsed > QuickStartLimit && LogTail(400).Contains("Successfully loaded snapshot"))
+                {
+                    canRestart = false;
+                    Kill(r);
+                    await Task.Delay(1500, ct);
+                    r = Start(HalkaConfig.Load(paths), r.Hidden, r);
+                    until = DateTimeOffset.UtcNow + limit;
+                }
             }
             await Task.Delay(700, ct);
         }

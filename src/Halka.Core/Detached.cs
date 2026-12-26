@@ -20,7 +20,11 @@ static class Detached
         var psi = new ProcessStartInfo("/bin/sh") { UseShellExecute = false, WorkingDirectory = folder };
         foreach (var a in (string[])["-c", "log=$1; shift; exec \"$@\" > \"$log\" 2>&1 < /dev/null", "sh", logFile ?? "/dev/null", exe, .. args]) psi.ArgumentList.Add(a);
         foreach (var (k, v) in env) psi.Environment[k] = v;
-        return Process.Start(psi) ?? throw new HalkaException($"Could not start {exe}");
+        var p = Process.Start(psi) ?? throw new HalkaException($"Could not start {exe}");
+        // Until "exec" has happened the process is still called "sh", and would not be recognised as ours.
+        try { for (var i = 0; i < 200 && !p.HasExited && Process.GetProcessById(p.Id) is { ProcessName: "sh" }; i++) Thread.Sleep(10); }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException) { }
+        return p;
     }
 
     /// <summary>Quotes one argument the way Windows programs take it apart again.</summary>

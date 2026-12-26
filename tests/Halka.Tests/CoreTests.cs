@@ -278,6 +278,8 @@ public class HostTests
     [Fact]
     public void Args_reflect_settings()
     {
+        Assert.Contains("-no-snapshot-load", EmulatorHost.BuildArgs("halka", new HalkaConfig(), 5554, 8554, true, fresh: true));
+        Assert.DoesNotContain("-no-snapshot-load", EmulatorHost.BuildArgs("halka", new HalkaConfig(), 5554, 8554, true));
         var a = EmulatorHost.BuildArgs("halka", new HalkaConfig { RamMb = 2048, Cores = 4, QuickBoot = false }, 5554, 8554, true);
         Assert.Contains("-qt-hide-window", a);
         Assert.Contains("-no-snapshot", a);
@@ -318,7 +320,7 @@ public class CliTests
         Assert.Equal(0, (await Run(h, "config", "ram", "3072")).Item1);
         Assert.Equal("3072", (await Run(h, "config", "ram")).Item2.Trim());
         Assert.Equal(3, (await Run(h, "status")).Item1);
-        Assert.Contains("0.2.0", (await Run(h, "version")).Item2);
+        Assert.Contains("0.2.1", (await Run(h, "version")).Item2);
     }
 
     [Theory]

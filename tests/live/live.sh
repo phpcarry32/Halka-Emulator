@@ -96,9 +96,14 @@ check "macro" Done halka macro play t 3
 LIMIT=200 check stop Stopped halka stop
 LIMIT=300 check "second start (quick), in a pipe" Ready bash -c "halka start | cat"
 check "file survived" hello halka shell "cat /sdcard/Download/note.txt"
+halka start > /dev/null & sleep 2
+LIMIT=60 check "stop while starting" Stopped halka stop
+wait
+LIMIT=300 check "third start" Ready halka start
 LIMIT=200 check "stop again" Stopped halka stop
 LIMIT=200 check clone "halka-2" halka clone halka
-LIMIT=400 check "start both" "halka-2: ready" halka start --all
+LIMIT=900 check "start both" "halka-2: ready" halka start --all
+grep -hE "napshot|ERROR" "$HALKA_HOME"/logs/*.log | cut -c1-200
 check devices "halka-2 .*running" halka devices
 check "clone has the file" hello halka -d halka-2 shell "cat /sdcard/Download/note.txt"
 halka -d halka-2 shell "echo changed > /sdcard/Download/note.txt"
