@@ -1,3 +1,5 @@
+<img src="docs/logo.svg" width="96" alt="Halka logo: a white feather on a sunset">
+
 # Halka Emulator
 
 A light, open-source Android emulator for Windows, with a borderless window and full control from the terminal.
