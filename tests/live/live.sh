@@ -151,7 +151,7 @@ check "watching" Watching cat "$out/watch.txt"
 check "healthy phone is left alone" same bash -c "cmp '$HALKA_HOME/run/halka.json' '$out/run-before.json' && ! grep -q restarted '$out/watch.txt' && echo same"
 # The worst case: the engine dies without a word. What was copied since the last stop must still be there.
 echo precious > "$out/note2.txt"; halka push "$out/note2.txt" > /dev/null
-if [ -r /proc/meminfo ] && command -v pkill > /dev/null; then pkill -9 qemu-system; else taskkill /F /IM qemu-system-x86_64.exe; fi
+if [ "${OS:-}" != Windows_NT ]; then pkill -9 qemu-system; else taskkill /F /IM qemu-system-x86_64.exe; fi
 sleep 3
 LIMIT=640 check "start after a crash" Ready halka start
 check "file survived the crash" precious halka shell "cat /sdcard/Download/note2.txt"

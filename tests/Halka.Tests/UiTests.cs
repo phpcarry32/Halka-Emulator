@@ -230,7 +230,8 @@ public class UiTests
     {
         var stage = w.FindControl<Border>("Stage")!.Bounds;
         Assert.Equal(shape, stage.Width / stage.Height, 0.01);
-        Assert.True(stage.Width <= 750 - 380 + 1 && stage.Height <= 1016);
+        // On a slow machine the window may already have settled by itself, so its size is read, not assumed.
+        Assert.True(stage.Width <= w.Width - 380 + 1 && stage.Height <= w.Height + 1);
         if (turned) return;
         w.Settle();
         Dispatcher.UIThread.RunJobs();
