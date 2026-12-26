@@ -74,6 +74,26 @@ public class UiTests
 
     [Fact] public Task Off() => Render("off", (vm, _) => vm.Phase = Phase.Off);
 
+    [Theory, InlineData(false), InlineData(true)]
+    public Task A_new_version_is_offered_over_the_phone(bool running) => Render(running ? "update-live" : "update", (vm, w) =>
+    {
+        vm.Phase = running ? Phase.Running : Phase.Off;
+        if (running) w.Width = w.MinWidth;
+        vm.Updater.Announce("9.9.9");
+    }, (vm, w) =>
+    {
+        var offer = w.FindControl<Border>("UpdateOffer")!;
+        try
+        {
+            Assert.True(offer.IsEffectivelyVisible);
+            Assert.Contains("9.9.9", vm.Updater.Offer);
+            vm.Updater.LaterCommand.Execute(null);
+            Assert.False(offer.IsVisible);
+            Assert.True(vm.Updater.IsWaiting);
+        }
+        finally { vm.Updater.IsReady = vm.Updater.IsOffered = false; vm.Updater.Status = ""; }
+    });
+
     [Fact]
     public Task Settings_panel_grows_the_window() => Render("settings", (vm, _) => { vm.Phase = Phase.Off; vm.TogglePanelCommand.Execute("settings"); },
         (_, w) => Assert.Equal(780 * 720 / 1600 + 60 + 320, w.Width) /* the phone's own shape, the rail, the panel */);

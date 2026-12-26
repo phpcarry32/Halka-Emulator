@@ -18,7 +18,11 @@ public sealed partial class AppUpdater : ObservableObject
 
     public string Version { get; } = "Halka " + (typeof(AppUpdater).Assembly.GetName().Version?.ToString(3) ?? "");
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasStatus))] private string _status = "";
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanCheck))] private bool _isReady;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanCheck), nameof(IsWaiting))] private bool _isReady;
+    /// <summary>The message over the phone, also while Android runs. "Later" puts it away for a few hours.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsWaiting))] private bool _isOffered;
+    [ObservableProperty] private string _offer = "";
+    public bool IsWaiting => IsReady && !IsOffered;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanCheck))] private bool _isWorking;
     public bool HasStatus => Status.Length > 0;
     public bool CanCheck => !IsReady && !IsWorking;
@@ -31,35 +35,53 @@ public sealed partial class AppUpdater : ObservableObject
     /// <summary>Looks at the start and then a few times a day, without a word unless there is something new.</summary>
     public async Task RunAsync()
     {
-        while (!IsReady) { await CheckAsync(quiet: true); await Task.Delay(TimeSpan.FromHours(6)); }
+        while (true)
+        {
+            var reached = await CheckAsync(quiet: true);
+            if (IsReady) IsOffered = true;
+            // A PC that was offline at the start should not have to wait half a day to hear of a new version.
+            await Task.Delay(reached ? TimeSpan.FromHours(6) : TimeSpan.FromMinutes(15));
+        }
     }
 
     [RelayCommand] Task Check() => CheckAsync(quiet: false);
 
-    async Task CheckAsync(bool quiet)
+    /// <summary>A new version is here and only waits for a yes.</summary>
+    public void Announce(string version)
     {
-        if (!await _one.WaitAsync(0)) return;
+        IsReady = IsOffered = true;
+        Offer = $"Halka {version} {_l["updateOffer"]}";
+        Status = $"{version} {_l["updateReady"]}";
+    }
+
+    [RelayCommand] void Later() => IsOffered = false;
+
+    /// <returns>False when the update server could not be reached.</returns>
+    async Task<bool> CheckAsync(bool quiet)
+    {
+        if (!await _one.WaitAsync(0)) return true;
         try
         {
-            if (IsReady) return;
+            if (IsReady) return true;
             IsWorking = true;
             if (!quiet) Status = _l["updateLooking"];
             var m = _manager ??= Manager();
-            if (!m.IsInstalled) { if (!quiet) Status = _l["updateNotInstalled"]; return; }
-            if (await m.CheckForUpdatesAsync() is not { } update) { if (!quiet) Status = _l["updateNone"]; return; }
+            if (!m.IsInstalled) { if (!quiet) Status = _l["updateNotInstalled"]; return true; }
+            if (await m.CheckForUpdatesAsync() is not { } update) { if (!quiet) Status = _l["updateNone"]; return true; }
             var version = update.TargetFullRelease.Version;
             Status = $"{_l["updateLoading"]} {version}";
             await m.DownloadUpdatesAsync(update, p => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (!IsReady) Status = $"{_l["updateLoading"]} {version}, {p}%"; }));
             _update = update;
-            IsReady = true;
-            Status = $"{version} {_l["updateReady"]}";
+            Announce(version.ToString());
             m.WaitExitThenApplyUpdates(update.TargetFullRelease, silent: true, restart: false);
+            return true;
         }
         // Being offline or having no release yet must never get in the way of the emulator.
         catch (Exception e)
         {
             System.Diagnostics.Trace.WriteLine("Update check failed: " + e.Message);
-            Status = quiet ? "" : _l["updateFailed"];
+            if (!IsReady) Status = quiet ? "" : _l["updateFailed"];
+            return IsReady;
         }
         finally { IsWorking = false; _one.Release(); }
     }

@@ -32,7 +32,7 @@
               </Border.Background>
             </Border>
             <TextBlock Text="{Binding Label}" Margin="26,18" FontSize="22" FontWeight="SemiBold" Foreground="White" IsHitTestVisible="False" />
-            <Button Classes="act quiet" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,18,18,0" Content="{Binding L[updateApply]}" Command="{Binding Updater.ApplyCommand}" IsVisible="{Binding Updater.IsReady}" />
+            <Button Classes="act quiet" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,18,18,0" Content="{Binding L[updateApply]}" Command="{Binding Updater.ApplyCommand}" IsVisible="{Binding Updater.IsWaiting}" />
             <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Bottom" Margin="26,0,22,24">
               <StackPanel VerticalAlignment="Bottom">
                 <TextBlock Text="{Binding Headline}" FontSize="36" FontWeight="SemiBold" Foreground="White" Margin="-1,0,0,-8" IsHitTestVisible="False" />
@@ -99,8 +99,24 @@
           </Grid>
           </Border>
 
+          <StackPanel VerticalAlignment="Top" Margin="12" Spacing="8">
+          <!-- a new version, also while Android runs -->
+          <Border Name="UpdateOffer" Padding="14,14,14,12" CornerRadius="22" Background="{StaticResource Shell}" BoxShadow="0 6 24 0 #40000000" IsVisible="{Binding Updater.IsOffered}" AutomationProperties.LiveSetting="Polite">
+            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
+              <Image Width="42" Height="42" Margin="0,0,12,0" VerticalAlignment="Top" Source="avares://HalkaEmulator/Assets/halka.ico" />
+              <StackPanel Grid.Column="1">
+                <TextBlock Text="{Binding Updater.Offer}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding L[updateHow]}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap" />
+              </StackPanel>
+              <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6" Margin="0,10,0,0">
+                <Button Classes="act quiet" Content="{Binding L[updateLater]}" Command="{Binding Updater.LaterCommand}" ToolTip.Tip="{Binding L[updateLaterTip]}" />
+                <Button Classes="act" Content="{Binding L[updateApply]}" Command="{Binding Updater.ApplyCommand}" />
+              </StackPanel>
+            </Grid>
+          </Border>
+
           <!-- notice -->
-          <Border VerticalAlignment="Top" Margin="12" Padding="14,8,6,8" CornerRadius="18" Background="{StaticResource Shell}" IsVisible="{Binding HasNotice}" AutomationProperties.LiveSetting="Polite">
+          <Border Padding="14,8,6,8" CornerRadius="18" Background="{StaticResource Shell}" IsVisible="{Binding HasNotice}" AutomationProperties.LiveSetting="Polite">
             <Grid ColumnDefinitions="*,Auto">
               <SelectableTextBlock Text="{Binding Notice}" TextWrapping="Wrap" MaxHeight="220" VerticalAlignment="Center" Classes.error="{Binding NoticeIsError}">
                 <SelectableTextBlock.Styles>
@@ -112,6 +128,7 @@
               </Button>
             </Grid>
           </Border>
+          </StackPanel>
        </Panel>
       </Border>
 
@@ -147,7 +164,10 @@
             <Path Classes="icon" Data="{StaticResource Icon.wrench}" />
           </Button>
           <Button Classes="tool" Classes.on="{Binding SettingsOpen}" Command="{Binding TogglePanelCommand}" CommandParameter="settings" ToolTip.Tip="{Binding L[settings]}" AutomationProperties.Name="{Binding L[settings]}">
-            <Path Classes="icon" Data="{StaticResource Icon.settings-2}" />
+            <Panel>
+              <Path Classes="icon" Data="{StaticResource Icon.settings-2}" />
+              <Ellipse Width="8" Height="8" Fill="{StaticResource Accent}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,-4,0" IsVisible="{Binding Updater.IsReady}" />
+            </Panel>
           </Button>
         </StackPanel>
        </Border>
