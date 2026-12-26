@@ -345,6 +345,16 @@ public class SdkTests
 
 public class ReportTests
 {
+    [Fact]
+    public void Icons_are_refreshed_once_for_each_version()
+    {
+        using var h = new TempHome();
+        Assert.True(App.IconRefresh.IsNew(h.Paths, "1.0.0"));
+        Assert.False(App.IconRefresh.IsNew(h.Paths, "1.0.0"));
+        Assert.True(App.IconRefresh.IsNew(h.Paths, "1.0.1"));
+        App.IconRefresh.Run();
+    }
+
     [Theory]
     [InlineData(@"No access to C:\Users\Rahim Uddin\.halka\avd", @"No access to C:\Users\(name)\.halka\avd")]
     [InlineData("/home/rahim/.halka", "/home/(name)/.halka")]
