@@ -79,10 +79,16 @@ to Android and the engine. `halka help` lists every command.
 - Apps built only for ARM phones may not run.
 - No emulator can promise never to hang. Halka detects it and restarts the device instead.
 
+## Found a problem?
+
+Press **Report a problem** in Settings or next to an error message, or run `halka report`. Your browser opens a
+[report](https://github.com/phpcarry32/Halka-Emulator/issues) with the versions, settings and error filled in. Nothing is sent until you press the
+button on that page, which needs a GitHub account. Reports are public: Halka takes out your proxy, user name, addresses and phone numbers, but please look before you send.
+
 ## Counting
 
 Halka asks once whether it may be counted. Until you say yes, nothing is sent. After a yes, the app window sends one message a day to
-[Aptabase](https://aptabase.com) with the version of Halka, Windows 10 or 11, and the version of Android. Aptabase works out the country from your
+[Aptabase](https://aptabase.com) with the version of Halka, Windows 10 or 11, and the version of Android. Aptabase works out the country and region from your
 address. There is no name, no account, no number that stays the same from day to day, and nothing from inside Android. Change it in Settings or with
 `halka usage off`. All of it is in [`UsageCount.cs`](src/Halka.Core/UsageCount.cs).
 

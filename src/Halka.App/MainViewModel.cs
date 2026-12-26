@@ -129,6 +129,16 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     [RelayCommand] void DismissNotice() => Notice = null;
 
+    /// <summary>The report page with what is known filled in, and with the error if one is on screen.</summary>
+    public string ReportLink => ProblemReport.Link(AppUpdater.Number, Config, HasNotice && NoticeIsError ? Notice : null);
+
+    [RelayCommand]
+    Task ReportAsync() => Try(() =>
+    {
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ReportLink) { UseShellExecute = true })?.Dispose();
+        return Task.CompletedTask;
+    });
+
     async Task Try(Func<Task> work)
     {
         try { await work(); }

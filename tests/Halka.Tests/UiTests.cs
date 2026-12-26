@@ -145,6 +145,18 @@ public class UiTests
     });
 
     [Theory, InlineData(true), InlineData(false)]
+    public Task An_error_can_be_reported(bool error) => Render(error ? "report" : "", (vm, _) =>
+    {
+        vm.Phase = Phase.Off;
+        vm.Notice = "The engine stopped by itself. Try: Settings, Graphics: Without GPU.";
+        vm.NoticeIsError = error;
+    }, (vm, w) =>
+    {
+        Assert.Equal(error, w.FindControl<Button>("ReportError")!.IsEffectivelyVisible);
+        Assert.Equal(error, vm.ReportLink.Contains("engine%20stopped"));
+    });
+
+    [Theory, InlineData(true), InlineData(false)]
     public Task Counting_is_asked_once(bool update) => Render("usage", (vm, _) => { vm.Phase = Phase.Off; vm.Usage.IsAsking = true; }, (vm, w) =>
     {
         var ask = w.FindControl<Border>("UsageAsk")!;

@@ -134,7 +134,7 @@
 
           <!-- notice -->
           <Border Padding="14,8,6,8" CornerRadius="18" Background="{StaticResource Shell}" IsVisible="{Binding HasNotice}" AutomationProperties.LiveSetting="Polite">
-            <Grid ColumnDefinitions="*,Auto">
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
               <SelectableTextBlock Text="{Binding Notice}" TextWrapping="Wrap" MaxHeight="220" VerticalAlignment="Center" Classes.error="{Binding NoticeIsError}">
                 <SelectableTextBlock.Styles>
                   <Style Selector="SelectableTextBlock.error"><Setter Property="Foreground" Value="{StaticResource Alert}" /></Style>
@@ -143,6 +143,7 @@
               <Button Grid.Column="1" Classes="tool chrome" Command="{Binding DismissNoticeCommand}" Foreground="{StaticResource Ink}" AutomationProperties.Name="Dismiss">
                 <Path Classes="icon" Width="10" Height="10" Data="{StaticResource Icon.x}" />
               </Button>
+              <Button Grid.Row="1" Name="ReportError" Classes="act quiet" HorizontalAlignment="Left" Margin="0,8,0,4" Content="{Binding L[report]}" Command="{Binding ReportCommand}" ToolTip.Tip="{Binding L[reportTip]}" IsVisible="{Binding NoticeIsError}" />
             </Grid>
           </Border>
           </StackPanel>
@@ -385,6 +386,7 @@
                 <TextBlock Classes="note" Text="{Binding Updater.Status}" IsVisible="{Binding Updater.HasStatus}" />
                 <Button Classes="act quiet" Content="{Binding L[updateCheck]}" Command="{Binding Updater.CheckCommand}" IsVisible="{Binding Updater.CanCheck}" />
                 <Button Classes="act" Content="{Binding L[updateApply]}" Command="{Binding Updater.ApplyCommand}" IsVisible="{Binding Updater.IsReady}" />
+                <Button Classes="act quiet" Content="{Binding L[report]}" Command="{Binding ReportCommand}" ToolTip.Tip="{Binding L[reportTip]}" />
               </StackPanel>
             </StackPanel>
           </ScrollViewer>

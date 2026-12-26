@@ -343,6 +343,36 @@ public class SdkTests
     }
 }
 
+public class ReportTests
+{
+    [Theory]
+    [InlineData(@"No access to C:\Users\Rahim Uddin\.halka\avd", @"No access to C:\Users\(name)\.halka\avd")]
+    [InlineData("/home/rahim/.halka", "/home/(name)/.halka")]
+    [InlineData("The proxy gate.example.com:8080 cannot be reached.", "The proxy (proxy):8080 cannot be reached.")]
+    [InlineData("login secret9 for me, not for some", "login (proxy) for (proxy), not for some")]
+    [InlineData("seen as 203.0.113.7, not 127.0.0.1 or 10.0.2.2", "seen as (address), not 127.0.0.1 or 10.0.2.2")]
+    [InlineData("mail a.b@example.org or call +8801700000000", "mail (email) or call (number)")]
+    [InlineData("Only 1.2 GB of memory is free", "Only 1.2 GB of memory is free")]
+    public void Private_things_are_taken_out(string text, string clean) =>
+        Assert.Equal(clean, ProblemReport.Clean(text, "gate.example.com:8080:me:secret9"));
+
+    [Fact]
+    public void The_link_carries_the_error_and_stays_short()
+    {
+        var c = HalkaConfig.DefaultsForThisPc() with { Proxy = "gate.example.com:8080:me:secret9" };
+        var link = ProblemReport.Link("1.2.3", c, "It broke & stopped\n" + new string('\u0995', 5000));
+        var u = new Uri(link);
+        Assert.StartsWith(ProblemReport.Page + "?title=It%20broke%20%26%20stopped&body=", link);
+        var body = Uri.UnescapeDataString(u.Query);
+        Assert.Contains("Halka 1.2.3", body);
+        Assert.Contains("proxy: yes", body);
+        Assert.DoesNotContain("secret9", body);
+        Assert.DoesNotContain("gate.example", body);
+        Assert.True(ProblemReport.Link("1.2.3", c, new string('\u0995', 9000)).Length < 8000, $"{link.Length}");
+        Assert.DoesNotContain("Halka said", Uri.UnescapeDataString(ProblemReport.Link("1.2.3", c, null)));
+    }
+}
+
 public class UsageTests
 {
     sealed class Server(string answer) : HttpMessageHandler

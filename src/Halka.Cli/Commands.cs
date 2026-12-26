@@ -89,6 +89,7 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
         Halka itself
         halka config [name] [value]         ram, cores, gpu, width, height, density, watchdog, quickboot
         halka usage [on|off]                Whether the app window counts this Halka once a day
+        halka report [what went wrong]      A link that opens a bug report with the details filled in
         halka update                        Update the Android engine to Google's newest stable
         halka update app                    Update Halka itself
         halka version
@@ -216,6 +217,9 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
                 output.WriteLine("Recording ...");
                 output.WriteLine("Saved: " + await _host.RecordAsync(Whole(a[0], rec), a.ElementAtOrDefault(1), ct)); return 0;
             case "config": return Config(a);
+            case "report":
+                output.WriteLine(ProblemReport.Link(Assembly.GetExecutingAssembly().GetName().Version!.ToString(3), HalkaConfig.Load(paths), string.Join(' ', a)));
+                return 0;
             case "usage":
                 var count = new UsageCount(paths, new HttpClient());
                 if (a.Length > 0) count.Allow(a is ["on"] || (a is ["off"] ? false : throw Usage("usage [on|off]")));
