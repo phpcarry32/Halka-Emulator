@@ -78,6 +78,16 @@ public class UiTests
         (_, w) => Assert.Equal(430 + 320, w.Width));
 
     [Fact]
+    public void Window_stays_inside_a_small_screen()
+    {
+        var area = new Avalonia.PixelRect(0, 0, 1024, 720);
+        Assert.Equal(677, MainWindow.HeightFor(760, 677, 516));
+        Assert.Equal(760, MainWindow.HeightFor(760, 1000, 516));
+        Assert.Equal(new Avalonia.PixelPoint(274, 0), MainWindow.Inside(new(297, -20), new(750, 677), area));
+        Assert.Equal(new Avalonia.PixelPoint(0, 0), MainWindow.Inside(new(50, 10), new(1100, 760), area));
+    }
+
+    [Fact]
     public Task Error_notice() => Render("error", (vm, _) =>
     {
         vm.Phase = Phase.Off;

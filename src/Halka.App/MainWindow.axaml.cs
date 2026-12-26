@@ -69,6 +69,7 @@ public partial class MainWindow : Window
         AddHandler(DragDrop.DragOverEvent, (_, e) => e.DragEffects = Vm.IsRunning ? DragDropEffects.Copy : DragDropEffects.None);
         AddHandler(DragDrop.DropEvent, (_, e) => _ = Vm.TakeFilesAsync(Paths(e.DataTransfer.TryGetFiles())));
         DataContextChanged += (_, _) => Hook();
+        Opened += (_, _) => { Height = HeightFor(Height, Room().Height, MinHeight); KeepOnScreen(); };
     }
 
     void Hook()
@@ -86,6 +87,22 @@ public partial class MainWindow : Window
         };
     }
 
+    /// <summary>The space the taskbar leaves free, with a small margin.</summary>
+    Size Room() => Screens.ScreenFromWindow(this) is { } s ? new Size(s.WorkingArea.Width / s.Scaling, s.WorkingArea.Height / s.Scaling) * 0.94 : new Size(1366, 768);
+
+    /// <summary>Small laptop screens are lower than the usual window.</summary>
+    public static double HeightFor(double wanted, double room, double least) => Math.Max(least, Math.Min(wanted, room));
+
+    /// <summary>Moves the window just enough that its close button and panel are never outside the screen.</summary>
+    void KeepOnScreen()
+    {
+        if (WindowState != WindowState.Normal || Screens.ScreenFromWindow(this) is not { } s) return;
+        Position = Inside(Position, PixelSize.FromSize(new Size(Width, Height), s.Scaling), s.WorkingArea);
+    }
+
+    public static PixelPoint Inside(PixelPoint at, PixelSize size, PixelRect area) => new(
+        Math.Max(area.X, Math.Min(at.X, area.Right - size.Width)), Math.Max(area.Y, Math.Min(at.Y, area.Bottom - size.Height)));
+
     bool _panelShown;
     void FitPanel(bool open)
     {
@@ -93,6 +110,7 @@ public partial class MainWindow : Window
         _panelShown = open;
         MinWidth = open ? 340 + PanelWidth : 340;
         Width = Math.Max(MinWidth, Width + (open ? PanelWidth : -PanelWidth));
+        KeepOnScreen();
     }
 
     /// <summary>Shows the picture upright and reshapes the window to match. Touches follow by themselves, because
@@ -112,9 +130,10 @@ public partial class MainWindow : Window
         double shorter = Math.Min(Vm.Config.Width, Vm.Config.Height), longer = Math.Max(Vm.Config.Width, Vm.Config.Height);
         if (Vm.Config.Width > Vm.Config.Height) wide = !wide;
         var extra = RailWidth + (_panelShown ? PanelWidth : 0);
-        var room = Screens.ScreenFromWindow(this) is { } s ? new Size(s.WorkingArea.Width / s.Scaling, s.WorkingArea.Height / s.Scaling) * 0.94 : new Size(1366, 768);
+        var room = Room();
         var size = wide ? Math.Min(1240, Math.Min(room.Width - extra, room.Height * longer / shorter)) : Math.Min(780, room.Height);
         (Width, Height) = wide ? (extra + size, size * shorter / longer) : (extra + size * shorter / longer, size);
+        KeepOnScreen();
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
