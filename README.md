@@ -24,8 +24,8 @@ Halka Emulator is a free, open-source Android emulator for Windows PCs and Macs.
 Android Emulator engine, in a small borderless window, and you do not need Android Studio. It is made for trying apps, running several Android
 phones side by side, and automating Android from the command line.
 
-> **Status: early.** Every change is tried automatically on real Android 14 (Windows and Linux) and Android 17 (Linux) in slow virtual machines
-> without a graphics card. Speed and games on a real PC have not been measured yet.
+> **Status: early.** Every change is tried automatically on real Android 14 (Windows, Linux and Intel Macs) and Android 17 (Linux) in slow virtual machines
+> without a graphics card. On Macs with an Apple chip Halka itself is tried, but Android could not be yet. Speed and games on a real PC have not been measured yet.
 
 ## Features
 
@@ -181,7 +181,7 @@ Android 5 to Android 17, and the betas that Google publishes.
 Not tested yet, and games built only for ARM phones may not run. For heavy games an emulator made for gaming is the safer choice today.
 
 **Does it work on a Mac?**
-Yes, on Apple chips (M1 and later) and on Intel, each with its own [installer](#mac).
+Yes, there is an [installer](#mac) for Intel Macs and one for Apple chips (M1 and later). Android has been tried on Intel Macs; on Apple chips not yet, so please [report](https://github.com/phpcarry32/Halka-Emulator/issues) how it goes.
 
 **Does it work on Linux?**
 There is no Linux version to download. The tests run there, so building it from source should work.

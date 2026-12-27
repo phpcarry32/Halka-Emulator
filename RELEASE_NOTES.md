@@ -6,7 +6,7 @@
 
 If Halka is already installed, use Settings, Check for updates.
 
-- New: Halka for Mac, with the ARM versions of Android on Apple chips
+- New: Halka for Mac. Tried with real Android 14 on an Intel Mac. **On Apple chips only installing, opening and updating Halka could be tried, not Android itself:** if it does not start there, please press Report a problem
 - A phone that hangs right after a quick start is now noticed on Windows too, and started again from the beginning
 - On a slow computer Halka waits for the real home screen, and presses Wait when Android says that it does not answer
 - The makers of Halka are named in Settings and in `halka version`, and the license and its notices now come with the program
