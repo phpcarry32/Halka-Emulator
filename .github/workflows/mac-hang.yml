@@ -1,0 +1,32 @@
+name: mac hang
+# Temporary: the unit tests hung once on an Intel Mac. Which one, and where?
+on:
+  push:
+    paths: ['.github/workflows/mac-hang.yml']
+permissions:
+  contents: read
+jobs:
+  look:
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-15-intel, macos-15], part: [1, 2] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env: { DOTNET_CLI_TELEMETRY_OPTOUT: 1, DOTNET_ROLL_FORWARD: Major, AVALONIA_TELEMETRY_OPTOUT: 1 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { global-json-file: global.json }
+      - run: |
+          set +e
+          dotnet build tests/Halka.Tests > /dev/null; dotnet tool install -g dotnet-stack > /dev/null; export PATH="$PATH:$HOME/.dotnet/tools"
+          for i in $(seq 25); do
+            dotnet test tests/Halka.Tests --no-build --logger "console;verbosity=normal" > t.txt 2>&1 & t=$!
+            for s in $(seq 45); do kill -0 $t 2> /dev/null || break; sleep 2; done
+            if kill -0 $t 2> /dev/null; then
+              echo "=== HUNG in round $i"; grep -c "^  Passed" t.txt; grep -E "Failed|Error|Exception|answer" t.txt | head
+              p=$(pgrep -f testhost | head -1); dotnet-stack report -p $p 2>&1 | head -400; sample $p 2 2>/dev/null | head -150; ps -axo pid,ppid,stat,etime,command | grep -v "\]" | grep -E "sh |halka|dotnet" | head -30
+              pkill -9 -f testhost; pkill -9 -f vstest; kill -9 $t; break
+            fi
+            echo "$i $(grep -E "^ +(Passed|Failed): |Total time|Passed!|Failed!" t.txt | tr -d '\n' | cut -c1-120)"; grep -A4 "^  Failed " t.txt | head -20
+          done
