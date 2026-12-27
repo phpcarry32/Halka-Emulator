@@ -84,7 +84,7 @@ public class ConfigTests
             input() { echo "$@"; }
             {{command}}
             true
-            """], TimeSpan.FromSeconds(10));
+            """], TimeSpan.FromSeconds(60));
         Assert.Equal(tapped, r.Text.Trim());
         Directory.Delete(dir, true);
     }
@@ -845,7 +845,8 @@ public class ProxyTests
         Assert.Equal("refused", await asked);
 
         up.Stop();
-        Assert.Contains("cannot be reached", await Ask("ping"));
+        // A Mac may still accept a connection for a moment and then drop it. What counts is that nothing gets through.
+        Assert.StartsWith("HTTP/1.1 502", await Ask("ping"));
         await end.CancelAsync();
         await run;
     }

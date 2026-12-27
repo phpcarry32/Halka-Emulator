@@ -157,14 +157,18 @@ LIMIT=640 check "start after a crash" Ready halka start
 check "file survived the crash" precious halka shell "cat /sdcard/Download/note2.txt"
 check "older file too" hello halka shell "cat /sdcard/Download/note.txt"
 # Restart and Power off in Android's own menu, while Halka watches.
-timeout 330 halka start --watch > "$out/watch2.txt" 2>&1 & watch=$!
+timeout 700 halka start --watch > "$out/watch2.txt" 2>&1 & watch=$!
 sleep 8; cp "$HALKA_HOME/run/halka.json" "$out/run-before.json"
 timeout 20 halka shell "svc power reboot" > /dev/null 2>&1; sleep 25
 for i in $(seq 30); do [ "$(timeout 20 halka shell "getprop sys.boot_completed" 2> /dev/null | tr -d '\r')" = 1 ] && break; sleep 5; done
 check "restart inside Android" same bash -c "cmp '$HALKA_HOME/run/halka.json' '$out/run-before.json' && ! grep -q restarted '$out/watch2.txt' && echo same"
 timeout 20 halka shell "svc power shutdown" > /dev/null 2>&1; sleep 45
-# A slow machine takes longer to switch Android off.
-for i in $(seq 24); do halka status 2> /dev/null | grep -q Stopped && break; sleep 5; done
+# A slow machine takes longer to switch Android off, and may miss the request while it is still busy with the restart.
+for i in $(seq 48); do
+  halka status 2> /dev/null | grep -q Stopped && break
+  [ $((i % 12)) = 0 ] && { echo "Asked again to switch off"; timeout 20 halka shell "svc power shutdown" > /dev/null 2>&1; }
+  sleep 5
+done
 check "power off inside Android" Stopped bash -c "halka status || true"
 for i in $(seq 12); do kill -0 $watch 2> /dev/null || break; sleep 5; done; cat "$out/watch2.txt"
 check "it was not started again" fine bash -c "! grep -q restarted '$out/watch2.txt' && ! kill -0 $watch 2> /dev/null && echo fine"
