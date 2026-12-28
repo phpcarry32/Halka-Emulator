@@ -90,12 +90,12 @@ if halka shell "pm path com.android.chrome" 2> /dev/null | grep -q package; then
   }
   export -f visit; export out
   halka shell "sed -i 's/\$/ --disable-fre --no-first-run --no-default-browser-check/' $flags; cat $flags"
-  LIMIT=150 check "WebRTC stays behind the proxy" "pages [1-9][0-9]* stun 0 .*Asia/Tokyo" bash -c "visit safe"
+  LIMIT=150 check "WebRTC stays behind the proxy" "pages [1-9][0-9]* stun 0 .*Asia/Tokyo" "$BASH" -c "visit safe"
   halka screenshot "$out/rtc.png"
   halka shell "echo '_ --disable-fre --no-first-run --no-default-browser-check' > $flags"
-  LIMIT=150 check "WebRTC leaks without protection (the test can tell)" "pages [1-9][0-9]* stun [1-9]" bash -c "visit open"
+  LIMIT=150 check "WebRTC leaks without protection (the test can tell)" "pages [1-9][0-9]* stun [1-9]" "$BASH" -c "visit open"
 fi
-check "wrong login is explained" "" bash -c "HALKA_IP_LOOKUP=http://10.0.2.2:8101/ip halka proxy 127.0.0.1:8100:me:wrong 2>&1 | grep 'user name or password'"
+check "wrong login is explained" "" "$BASH" -c "HALKA_IP_LOOKUP=http://10.0.2.2:8101/ip halka proxy 127.0.0.1:8100:me:wrong 2>&1 | grep 'user name or password'"
 check "proxy off" "off" halka proxy off
 check "no proxy left" "^:0" halka shell "settings get global http_proxy"
 kill $net; grep -v STUN "$out/net.log" | sort | uniq -c | sort -rn | head -15
@@ -141,7 +141,7 @@ check "gps route" "Moving" halka route "$out/r.gpx" 40
 mkdir -p "$HALKA_HOME/macros"; echo '[{"wait":0,"x":0.5,"y":0.8,"down":true},{"wait":60,"x":0.5,"y":0.8,"down":false},{"wait":50,"key":"GoHome"}]' > "$HALKA_HOME/macros/t.json"
 check "macro" Done halka macro play t 3
 LIMIT=200 check stop Stopped halka stop
-LIMIT=300 check "second start (quick), in a pipe" Ready bash -c "halka start | cat"
+LIMIT=300 check "second start (quick), in a pipe" Ready "$BASH" -c "halka start | cat"
 check "file survived" hello halka shell "cat /sdcard/Download/note.txt"
 halka start > /dev/null & sleep 2
 LIMIT=60 check "stop while starting" Stopped halka stop
@@ -153,7 +153,7 @@ timeout 50 halka start --watch > "$out/watch.txt" 2>&1 & watch=$!
 for i in 1 2 3 4; do sleep 9; "$HALKA_HOME/sdk/platform-tools/adb" kill-server > /dev/null 2>&1 || true; done
 wait $watch
 check "watching" Watching cat "$out/watch.txt"
-check "healthy phone is left alone" same bash -c "cmp '$HALKA_HOME/run/halka.json' '$out/run-before.json' && ! grep -q restarted '$out/watch.txt' && echo same"
+check "healthy phone is left alone" same "$BASH" -c "cmp '$HALKA_HOME/run/halka.json' '$out/run-before.json' && ! grep -q restarted '$out/watch.txt' && echo same"
 # The worst case: the engine dies without a word. What was copied since the last stop must still be there.
 echo precious > "$out/note2.txt"; halka push "$out/note2.txt" > /dev/null
 if [ "${OS:-}" != Windows_NT ]; then pkill -9 qemu-system; else taskkill /F /IM qemu-system-x86_64.exe; fi
@@ -168,7 +168,7 @@ timeout 700 halka start --watch > "$out/watch2.txt" 2>&1 & watch=$!
 sleep 8; cp "$HALKA_HOME/run/halka.json" "$out/run-before.json"
 timeout 20 halka shell "svc power reboot" > /dev/null 2>&1; sleep 25
 for i in $(seq 30); do [ "$(timeout 20 halka shell "getprop sys.boot_completed" 2> /dev/null | tr -d '\r')" = 1 ] && break; sleep 5; done
-check "restart inside Android" same bash -c "cmp '$HALKA_HOME/run/halka.json' '$out/run-before.json' && ! grep -q restarted '$out/watch2.txt' && echo same"
+check "restart inside Android" same "$BASH" -c "cmp '$HALKA_HOME/run/halka.json' '$out/run-before.json' && ! grep -q restarted '$out/watch2.txt' && echo same"
 timeout 20 halka shell "svc power shutdown" > /dev/null 2>&1; sleep 45
 # A slow machine takes longer to switch Android off, and may miss the request while it is still busy with the restart.
 for i in $(seq 48); do
@@ -176,9 +176,9 @@ for i in $(seq 48); do
   [ $((i % 12)) = 0 ] && { echo "Asked again to switch off"; timeout 20 halka shell "svc power shutdown" > /dev/null 2>&1; }
   sleep 5
 done
-check "power off inside Android" Stopped bash -c "halka status || true"
+check "power off inside Android" Stopped "$BASH" -c "halka status || true"
 for i in $(seq 12); do kill -0 $watch 2> /dev/null || break; sleep 5; done; cat "$out/watch2.txt"
-check "it was not started again" fine bash -c "! grep -q restarted '$out/watch2.txt' && ! kill -0 $watch 2> /dev/null && echo fine"
+check "it was not started again" fine "$BASH" -c "! grep -q restarted '$out/watch2.txt' && ! kill -0 $watch 2> /dev/null && echo fine"
 kill $watch 2> /dev/null; wait $watch 2> /dev/null
 LIMIT=640 check "start after power off" Ready halka start
 LIMIT=200 check "stop again" Stopped halka stop
@@ -196,7 +196,7 @@ check "all at once" "\[halka-2\]" halka -d all key home
 else
   # Two Google Play devices need more than 8 GB. On such a machine the second must be refused politely; with more, both run.
   if [ "$(awk '/MemTotal/{print int($2/1048576)}' /proc/meminfo)" -lt 12 ]; then second="halka-2: not started. Only"; else second="halka-2: ready"; fi
-  LIMIT=900 check "second Play device" "$second" bash -c "halka start --all; true"
+  LIMIT=900 check "second Play device" "$second" "$BASH" -c "halka start --all; true"
   check "first one keeps running" hello halka shell "cat /sdcard/Download/note.txt"
   LIMIT=200 check "stop first" Stopped halka stop
   LIMIT=700 check "start clone alone" Ready halka -d halka-2 start

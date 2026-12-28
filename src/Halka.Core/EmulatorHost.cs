@@ -325,7 +325,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
     /// <summary>What did not work at the last start, although Android runs: the home screen or the device's proxy.</summary>
     public string? Trouble { get; private set; }
 
-    static readonly TimeSpan QuickStartLimit = TimeSpan.FromSeconds(120);
+    static readonly TimeSpan QuickStartLimit = TimeSpan.FromSeconds(75);
 
     /// <summary>Waits until Android can be used. The serial and ports stay the same even if it had to be started again.</summary>
     public async Task<RunInfo> WaitBootAsync(RunInfo r, TimeSpan limit, CancellationToken ct = default)
@@ -342,10 +342,11 @@ public sealed class EmulatorHost(HalkaPaths paths)
             {
                 if (canRestart && IsQuickStart() && !await ClockRunsAsync(r, ct)) { await RestartFreshAsync(); continue; }
                 // On a slow PC the file storage comes up a little after "boot completed".
-                try { await AdbAsync(r, TimeSpan.FromSeconds(100), ct, "shell", "f=/sdcard/Download/.halka-ready; i=0; until (echo 1 > $f && rm $f) 2>/dev/null || [ $i -ge 180 ]; do sleep 0.5; i=$((i+1)); done"); }
-                catch (HalkaException) { }
-                try { await AdbAsync(r, TimeSpan.FromSeconds(60), ct, "shell", DeviceCommands.StayAwake); }
-                catch (HalkaException) { }
+                await WaitStorageAsync(r, TimeSpan.FromSeconds(100), ct);
+                // Just after a quick start adb may lose a command on its way and would wait for its end for ever. Asked again, it works.
+                foreach (var seconds in (int[])[8, 20, 40])
+                    try { await AdbAsync(r, TimeSpan.FromSeconds(seconds), ct, "shell", DeviceCommands.StayAwake); break; }
+                    catch (HalkaException) { }
                 Trouble = null;
                 // "Boot completed" comes before the home screen: until that is there, only a dead wallpaper would show.
                 // Most starts have it within a minute.
@@ -395,6 +396,14 @@ public sealed class EmulatorHost(HalkaPaths paths)
             r = Start(HalkaConfig.Load(paths), r.Hidden, r);
             until = DateTimeOffset.UtcNow + limit;
         }
+    }
+
+    /// <summary>Asks in short questions: one that got lost on its way costs seconds then, not the whole time.</summary>
+    async Task WaitStorageAsync(RunInfo r, TimeSpan limit, CancellationToken ct)
+    {
+        for (var clock = Stopwatch.StartNew(); clock.Elapsed < limit && Current() is not null; await Task.Delay(500, ct))
+            try { if ((await AdbAsync(r, TimeSpan.FromSeconds(8), ct, "shell", "f=/sdcard/Download/.halka-ready; (echo 1 > $f && rm $f) 2>/dev/null && echo ready")).Text.Contains("ready")) return; }
+            catch (HalkaException) { }
     }
 
     static readonly TimeSpan QuickHomeLimit = TimeSpan.FromSeconds(60), HomeLimit = TimeSpan.FromMinutes(5);
@@ -522,7 +531,21 @@ public sealed class EmulatorHost(HalkaPaths paths)
         foreach (var a in (string[])["-s", Need().Serial, .. args]) psi.ArgumentList.Add(a);
         foreach (var (k, v) in Env) psi.Environment[k] = v;
         using var p = Process.Start(psi) ?? throw new HalkaException("Could not start adb.");
-        try { await p.WaitForExitAsync(ct); }
+        try
+        {
+            var exit = p.WaitForExitAsync(ct);
+            // Copying a big file may take long, so only a phone that says nothing at all any more ends it.
+            var copies = args.FirstOrDefault() is "push" or "pull";
+            for (var silent = 0; copies && await Task.WhenAny(exit, Task.Delay(TimeSpan.FromSeconds(15), ct)) != exit;)
+            {
+                ct.ThrowIfCancellationRequested();
+                silent = Current() is { } r && await IsBootedAsync(r, ct) ? 0 : silent + 1;
+                if (silent < 4) continue;
+                p.Kill(true);
+                throw new HalkaException("Android stopped answering, so the file was not copied. Run: halka stop, then: halka start");
+            }
+            await exit;
+        }
         catch (OperationCanceledException) { if (!p.HasExited) p.Kill(true); throw; }
         return p.ExitCode;
     }
