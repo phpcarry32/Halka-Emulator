@@ -5,7 +5,7 @@ jobs:
   try:
     runs-on: windows-latest
     timeout-minutes: 40
-    strategy: { fail-fast: false, matrix: { up: [60, 240, 480], use: [idle, busy] } }
+    strategy: { fail-fast: false, matrix: { up: [60, 200], use: [idle, busy], copy: [1, 2] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -31,6 +31,7 @@ jobs:
             echo "uptime $(timeout 8 "$adb" -s emulator-5554 shell cat /proc/uptime | tr -d '\r')"
             timeout 100 halka stop > /dev/null 2>&1; t=$SECONDS; timeout 300 halka start 2>&1 | tail -n 1; took=$((SECONDS - t)); at=never; t=$SECONDS
             while [ $((SECONDS - t)) -lt 20 ]; do alive || { at=$((SECONDS - t - 8)); break; }; sleep 0.3; done
+            u() { timeout 8 "$adb" -s emulator-5554 shell cat /proc/uptime | cut -d' ' -f1; }; u1=$(u); sleep 3; u2=$(u); echo "CLOCK after start $u1 $u2 $([ "$u1" = "$u2" ] && echo STANDS-STILL)"
             if [ $at = never ]; then echo "ROUND $all start $took s, fine"; else
               froze=$((froze + 1)); sleep 30; back=no; alive && back=yes; echo "ROUND $all start $took s, FROZE after $at s, back: $back"
               timeout 100 halka stop > /dev/null 2>&1; timeout 400 halka start > /dev/null 2>&1
