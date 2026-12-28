@@ -78,10 +78,8 @@ public sealed class EmulatorHost(HalkaPaths paths)
         {
             string text;
             // Whoever stops the phone, here or in the terminal, removes the file, and that can be at this very moment.
-            for (var i = 0; ; i++)
-                try { text = File.ReadAllText(paths.RunFile); break; }
-                catch (FileNotFoundException) { return null; }
-                catch (Exception e) when (i < 5 && e is (IOException or UnauthorizedAccessException)) { Thread.Sleep(20); }
+            try { text = AtomicFile.Read(paths.RunFile); }
+            catch (FileNotFoundException) { return null; }
             var r = JsonSerializer.Deserialize(text, HalkaJson.Default.RunInfo);
             return r is not null && FindProcess(r) is { } p ? Dispose(p, r) : null;
         }
@@ -568,7 +566,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
     /// <summary>The command for this device, so that following an advice does not start another one.</summary>
     string Command => paths.Device == HalkaPaths.DefaultDevice ? "halka" : $"halka -d {paths.Device}";
 
-    void Forget() { if (File.Exists(paths.RunFile)) File.Delete(paths.RunFile); }
+    void Forget() => AtomicFile.Delete(paths.RunFile);
 
     public async Task ConsoleAsync(CancellationToken ct = default, params string[] commands)
     {

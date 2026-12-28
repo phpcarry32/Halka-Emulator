@@ -36,7 +36,7 @@ public class TogetherTests
         var host = new EmulatorHost(h.Paths);
         var text = JsonSerializer.Serialize(new RunInfo(1, 5554, 8554, DateTimeOffset.UtcNow), HalkaJson.Default.RunInfo);
         using var end = new CancellationTokenSource(1500);
-        var others = Task.Run(() => { while (!end.IsCancellationRequested) { AtomicFile.Write(h.Paths.RunFile, text); File.Delete(h.Paths.RunFile); } });
+        var others = Task.Run(() => { while (!end.IsCancellationRequested) { AtomicFile.Write(h.Paths.RunFile, text); AtomicFile.Delete(h.Paths.RunFile); } });
         while (!end.IsCancellationRequested) Assert.Null(host.Current());
         await others;
     }

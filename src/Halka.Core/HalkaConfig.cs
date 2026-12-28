@@ -60,7 +60,7 @@ public sealed record HalkaConfig
         {
             // A file from an older version lacks the newer settings. Left alone they would be read as "no" or nothing, not as the default.
             var all = JsonSerializer.SerializeToNode(new HalkaConfig(), HalkaJson.Default.HalkaConfig)!.AsObject();
-            foreach (var (k, v) in JsonNode.Parse(File.ReadAllText(paths.ConfigFile)) as JsonObject ?? []) all[k] = v?.DeepClone();
+            foreach (var (k, v) in JsonNode.Parse(AtomicFile.Read(paths.ConfigFile)) as JsonObject ?? []) all[k] = v?.DeepClone();
             var c = all.Deserialize(HalkaJson.Default.HalkaConfig)!;
             if (!GpuModes.Contains(c.Gpu)) c = c with { Gpu = "host" };
             var d = DefaultsForThisPc();
@@ -143,9 +143,26 @@ public static class AtomicFile
         try
         {
             File.WriteAllText(tmp, text);
-            File.Move(tmp, path, overwrite: true);
+            Patiently(() => { File.Move(tmp, path, overwrite: true); return true; });
         }
         catch { File.Delete(tmp); throw; }
+    }
+
+    /// <summary>Lets others replace or remove the file meanwhile.</summary>
+    public static string Read(string path) => Patiently(() =>
+    {
+        using var f = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+        return f.ReadToEnd();
+    });
+
+    public static void Delete(string path) => Patiently(() => { if (File.Exists(path)) File.Delete(path); return true; });
+
+    /// <summary>Windows refuses for a moment while the window, the terminal or a virus scanner has the same file open.</summary>
+    static T Patiently<T>(Func<T> work)
+    {
+        for (var i = 0; ; i++)
+            try { return work(); }
+            catch (Exception e) when (OperatingSystem.IsWindows() && i < 25 && e is (IOException or UnauthorizedAccessException) and not (FileNotFoundException or DirectoryNotFoundException)) { Thread.Sleep(20); }
     }
 }
 
