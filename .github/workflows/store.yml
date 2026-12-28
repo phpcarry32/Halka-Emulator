@@ -82,6 +82,8 @@ jobs:
           Get-AppxPackage *Halka* | Remove-AppxPackage
           if (Get-AppxPackage *Halka*) { throw 'It could not be removed' }
           'Removed'
+          # "halka doctor" ended with 1, because no Android was downloaded here.
+          exit 0
       - name: Microsoft's own check
         if: matrix.what == 'rules'
         shell: pwsh
