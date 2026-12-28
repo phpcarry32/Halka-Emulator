@@ -96,6 +96,12 @@ public class ConfigTests
     [InlineData("  mCurrentFocus=Window{31381f6 u0 Application Not Responding: system}", false)]
     public void Ready_means_that_the_home_screen_is_there(string focus, bool shown) => Assert.Equal(shown, EmulatorHost.HomeShown(focus));
 
+    [Theory]
+    [InlineData("867.05 2093.47", 867.05)]
+    [InlineData("", null)]
+    [InlineData("error: device offline", null)]
+    public void Reads_how_long_Android_is_on(string text, double? seconds) => Assert.Equal(seconds, EmulatorHost.Uptime(text));
+
     [Fact]
     public void After_a_crash_the_old_snapshot_is_not_loaded()
     {

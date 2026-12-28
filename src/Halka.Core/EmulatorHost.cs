@@ -207,8 +207,11 @@ public sealed class EmulatorHost(HalkaPaths paths)
         {
             if (Current() is null) return false;
             if (await IsBootedAsync(r, ct))
+            {
+                if (!await ClockRunsAsync(r, ct)) return false;
                 try { using var c = await ConsoleClient.ConnectAsync(r.ConsolePort, ct: ct); return true; }
                 catch (HalkaException) { }
+            }
             await Task.Delay(2000, ct);
         }
         return false;
@@ -283,6 +286,30 @@ public sealed class EmulatorHost(HalkaPaths paths)
         catch (HalkaException) { return false; }
     }
 
+    /// <summary>
+    /// After loading a saved state the clock inside Android sometimes stands still (seen on Windows: the same uptime a minute
+    /// later). Simple questions are still answered, but everything that waits for a moment then waits for ever.
+    /// </summary>
+    async Task<bool> ClockRunsAsync(RunInfo r, CancellationToken ct)
+    {
+        double? first = null;
+        for (var i = 0; i < 4; i++)
+        {
+            try
+            {
+                var now = Uptime((await AdbAsync(r, TimeSpan.FromSeconds(8), ct, "shell", "cat", "/proc/uptime")).Text);
+                if (now is not null && first is not null && now > first) return true;
+                first ??= now;
+            }
+            catch (HalkaException) { }
+            await Task.Delay(i == 0 ? 300 : 1000, ct);
+        }
+        return false;
+    }
+
+    public static double? Uptime(string text) =>
+        double.TryParse(text.Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture, out var s) ? s : null;
+
     public async Task<EmulatorState> StateAsync(CancellationToken ct = default)
     {
         if (Current() is not { } r) return EmulatorState.Stopped;
@@ -313,6 +340,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
             if (Current() is null) throw new HalkaException(WhyClosed(LogTail()));
             if (await IsBootedAsync(r, ct))
             {
+                if (canRestart && IsQuickStart() && !await ClockRunsAsync(r, ct)) { await RestartFreshAsync(); continue; }
                 // On a slow PC the file storage comes up a little after "boot completed".
                 try { await AdbAsync(r, TimeSpan.FromSeconds(100), ct, "shell", "f=/sdcard/Download/.halka-ready; i=0; until (echo 1 > $f && rm $f) 2>/dev/null || [ $i -ge 180 ]; do sleep 0.5; i=$((i+1)); done"); }
                 catch (HalkaException) { }
