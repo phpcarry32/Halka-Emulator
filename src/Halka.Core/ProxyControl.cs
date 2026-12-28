@@ -44,6 +44,14 @@ public sealed class ProxyControl(EmulatorHost host)
         return exit;
     }
 
+    /// <summary>Starts the proxy's process again if it is gone, and points Android to it. Costs next to nothing while all is well.</summary>
+    public async Task KeepAsync(CancellationToken ct)
+    {
+        if (HalkaConfig.Load(host.Paths).Proxy is null || !File.Exists(PortFile) || await FindRelayAsync(ct) is not null) return;
+        var port = await EnsureRelayAsync(ct);
+        await host.ShellAsync(DeviceCommands.Proxy($"10.0.2.2:{port}"), ct);
+    }
+
     public static string LocalZone()
     {
         var id = TimeZoneInfo.Local.Id;

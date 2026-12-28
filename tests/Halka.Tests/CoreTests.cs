@@ -614,7 +614,7 @@ public class CliTests
         Assert.Equal(0, (await Run(h, "config", "ram", "3072")).Item1);
         Assert.Equal("3072", (await Run(h, "config", "ram")).Item2.Trim());
         Assert.Equal(3, (await Run(h, "status")).Item1);
-        Assert.Contains("0.3.17", (await Run(h, "version")).Item2);
+        Assert.Contains("0.3.18", (await Run(h, "version")).Item2);
         Assert.Contains("phpcarry32", (await Run(h, "version")).Item2);
     }
 
@@ -768,6 +768,22 @@ public class ProxyTests
 
     [Theory, InlineData("nonsense"), InlineData("host:99999"), InlineData("https://h:1"), InlineData("a b:80"), InlineData("h:1:user"), InlineData("")]
     public void Refuses_other_text(string text) => Assert.Throws<HalkaException>(() => ProxySpec.Parse(text));
+
+    [Fact]
+    public void Password_is_not_readable_in_the_file_on_Windows()
+    {
+        var paths = new HalkaPaths(Directory.CreateTempSubdirectory("halka-test").FullName);
+        (new HalkaConfig() with { Proxy = "gate.example.com:8080:me:secret9" }).Save(paths);
+        var file = File.ReadAllText(paths.ConfigFile);
+        Assert.Equal(OperatingSystem.IsWindows(), !file.Contains("secret9"));
+        Assert.Equal("gate.example.com:8080:me:secret9", HalkaConfig.Load(paths).Proxy);
+        // A file from an older Halka, and one that only another account can read.
+        File.WriteAllText(paths.ConfigFile, """{"proxy":"a.example.com:1:me:pw"}""");
+        Assert.Equal("a.example.com:1:me:pw", HalkaConfig.Load(paths).Proxy);
+        File.WriteAllText(paths.ConfigFile, """{"proxy":"encrypted:AAAA"}""");
+        Assert.Throws<HalkaException>(() => ProxySpec.Parse(HalkaConfig.Load(paths).Proxy!));
+        Directory.Delete(paths.Home, true);
+    }
 
     [Fact]
     public void Takes_only_real_zones_from_lookups()

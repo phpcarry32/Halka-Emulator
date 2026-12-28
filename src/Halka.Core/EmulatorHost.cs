@@ -490,7 +490,8 @@ public sealed class EmulatorHost(HalkaPaths paths)
         var r = Need();
         if (ext == ".apk") { await RunInstall(r, ["install", "-r", Path.GetFullPath(file)], ct); return; }
 
-        var dir = Directory.CreateTempSubdirectory("halka-bundle-").FullName;
+        // Not in the PC's own temp folder: what the copy from the Store writes there is hidden from adb.
+        var dir = Directory.CreateDirectory(Path.Combine(paths.Home, "tmp", "bundle-" + Guid.NewGuid().ToString("N"))).FullName;
         try
         {
             var apks = new List<string>();
@@ -650,6 +651,8 @@ public sealed class EmulatorHost(HalkaPaths paths)
             var action = policy.Observe(alive == true, DateTimeOffset.UtcNow);
             if (action == WatchdogAction.None)
             {
+                // The proxy's own process may have been ended, by an update of Halka for example.
+                if (r is not null && alive == true) try { await new ProxyControl(this).KeepAsync(ct); } catch (HalkaException) { }
                 // Then a crash or a power cut costs a minute of work at most.
                 if (r is not null && flushed.Elapsed > TimeSpan.FromMinutes(1)) { await FlushAsync(r, ct); flushed.Restart(); }
                 continue;

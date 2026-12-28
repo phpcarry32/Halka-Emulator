@@ -145,7 +145,7 @@ to Android and the engine. `halka help` lists every command.
 ## What it cannot do
 
 - The proxy covers everything that respects Android's proxy setting: browsers, Play Store and most apps. An app that ignores it still uses your PC's address. WebRTC protection works in Chrome only. On a device's very first start the proxy begins a moment after Android is ready.
-- The proxy, with its password, is stored as plain text in Halka's folder in your user profile. Its time zone is looked up at ipwho.is, ipapi.co or ipinfo.io, through the proxy itself.
+- The proxy, with its password, is stored in Halka's folder in your user profile: on Windows encrypted for your Windows account, on a Mac as plain text. Its time zone is looked up at ipwho.is, ipapi.co or ipinfo.io, through the proxy itself.
 - The SIM is simulated. Calls, SMS and network types are for testing and never reach a real mobile operator. 5G mode only removes the speed limit.
 - Google decides about Google accounts. It may still ask for a phone number or refuse a sign-in, and Halka does not hide that it is an emulator.
 - On Windows and Intel Macs, apps built only for ARM phones may not run. On Macs with an Apple chip Android itself is ARM, so those apps fit there.

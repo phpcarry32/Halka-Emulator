@@ -23,7 +23,7 @@ The report becomes public only when you submit it there.
 ## What stays on your computer
 
 Halka keeps Android, its settings and its logs in the folder `.halka` in your user profile, and screenshots and videos in your Pictures folder.
-A proxy password is kept there as plain text. Halka's makers have no access to any of it. Delete a phone in Halka, or the whole folder, to remove it.
+A proxy, with its password, is kept there too: on Windows encrypted for your Windows account, on a Mac as plain text. Halka's makers have no access to any of it. Delete a phone in Halka, or the whole folder, to remove it.
 Uninstalling Halka does not delete this folder.
 
 ## Google and other apps

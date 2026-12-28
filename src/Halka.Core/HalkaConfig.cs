@@ -19,7 +19,8 @@ public sealed record HalkaConfig
     public string Gpu { get; init; } = "host";
     public bool Watchdog { get; init; } = true;
     public bool QuickBoot { get; init; } = true;
-    /// <summary>As typed, see <see cref="ProxySpec"/>. May hold a password, so it is not among <see cref="Keys"/>.</summary>
+    /// <summary>As typed, see <see cref="ProxySpec"/>. May hold a password, so it is not among <see cref="Keys"/>, and on Windows it is stored encrypted.</summary>
+    [JsonConverter(typeof(SecretText))]
     public string? Proxy { get; init; }
     public bool ProxyTimeZone { get; init; } = true;
     public bool ProxyWebRtc { get; init; } = true;

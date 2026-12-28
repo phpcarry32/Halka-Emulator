@@ -14,6 +14,7 @@ public sealed record ProxySpec(bool Socks, string Host, int Port, string? User, 
     public static ProxySpec Parse(string text)
     {
         var s = text.Trim();
+        if (s.StartsWith(SecretText.Mark, StringComparison.Ordinal)) throw new HalkaException("The saved proxy belongs to another Windows account or PC. Set the proxy again.");
         var socks = false;
         var at = s.IndexOf("://", StringComparison.Ordinal);
         if (at >= 0)

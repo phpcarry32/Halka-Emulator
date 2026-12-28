@@ -6,7 +6,9 @@
 
 If Halka is already installed, use Settings, Check for updates.
 
-- New: Halka for Mac. Tried with real Android 14 on an Intel Mac. **On Apple chips only installing, opening and updating Halka could be tried, not Android itself:** if it does not start there, please press Report a problem
+- On Windows the proxy with its password is now stored encrypted for your Windows account. Set a proxy once more to encrypt one that you saved before
+- If the proxy's own process ends while a phone runs, Halka starts it again
+- Halka for Mac. Tried with real Android 14 on an Intel Mac. **On Apple chips only installing, opening and updating Halka could be tried, not Android itself:** if it does not start there, please press Report a problem
 - A phone that hangs right after a quick start is now noticed on Windows too, and started again from the beginning
 - On a slow computer Halka waits for the real home screen, and presses Wait when Android says that it does not answer
 - The makers of Halka are named in Settings and in `halka version`, and the license and its notices now come with the program

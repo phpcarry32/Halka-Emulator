@@ -59,19 +59,27 @@ static class Detached
         var output = CreateFileW(log, 0x40000000, 7, ref inherit, log == "NUL" ? 3u : 2u, 0, 0);
         if (output == invalid) throw new Win32Exception();
         var nothing = CreateFileW("NUL", 0x80000000, 7, ref inherit, 3, 0, 0);
-        IntPtr list = 0, handles = 0, environment = 0;
+        IntPtr list = 0, handles = 0, environment = 0, policy = 0;
         try
         {
             if (nothing == invalid) throw new Win32Exception();
             nint size = 0;
-            InitializeProcThreadAttributeList(0, 1, 0, ref size);
+            InitializeProcThreadAttributeList(0, 2, 0, ref size);
             list = Marshal.AllocHGlobal(size);
-            if (!InitializeProcThreadAttributeList(list, 1, 0, ref size)) { var e = new Win32Exception(); Marshal.FreeHGlobal(list); list = 0; throw e; }
+            if (!InitializeProcThreadAttributeList(list, 2, 0, ref size)) { var e = new Win32Exception(); Marshal.FreeHGlobal(list); list = 0; throw e; }
             handles = Marshal.AllocHGlobal(2 * IntPtr.Size);
             Marshal.WriteIntPtr(handles, output);
             Marshal.WriteIntPtr(handles, IntPtr.Size, nothing);
             const int HandleList = 0x20002;
             if (!UpdateProcThreadAttribute(list, 0, HandleList, handles, 2 * IntPtr.Size, 0, 0)) throw new Win32Exception();
+            if (Machine.IsStoreCopy)
+            {
+                // What outlives Halka must not live inside its Store package, or Windows could not replace that by a newer one.
+                const int DesktopAppPolicy = 0x20012, Outside = 1;
+                policy = Marshal.AllocHGlobal(sizeof(int));
+                Marshal.WriteInt32(policy, Outside);
+                if (!UpdateProcThreadAttribute(list, 0, DesktopAppPolicy, policy, sizeof(int), 0, 0)) throw new Win32Exception();
+            }
             environment = Marshal.StringToHGlobalUni(block);
             var start = new StartupInfoEx { Size = Marshal.SizeOf<StartupInfoEx>(), Flags = 0x100, In = nothing, Out = output, Err = output, Attributes = list };
             // Extended startup info, Unicode environment, no console window, and a little less priority than the programs in
@@ -88,6 +96,7 @@ static class Detached
             if (nothing != invalid) CloseHandle(nothing);
             if (list != 0) { DeleteProcThreadAttributeList(list); Marshal.FreeHGlobal(list); }
             Marshal.FreeHGlobal(handles);
+            Marshal.FreeHGlobal(policy);
             Marshal.FreeHGlobal(environment);
         }
     }
