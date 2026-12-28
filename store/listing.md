@@ -41,6 +41,7 @@ Made for people who test apps, and for everyone who wants a phone on the PC:
 • Receive test SMS and calls on a simulated SIM, and choose 5G, 4G, 3G or slower
 • Give each phone its own proxy, with a matching time zone
 • Choose the DNS of each phone, for example one that blocks many ads (Android 9 or newer)
+• Move the window and change its size with the handle above the phone
 • Put keyboard keys on the screen, and record and replay macros
 • Take screenshots and videos with one button
 • Control your phones from the terminal with the "halka" command
@@ -51,7 +52,7 @@ What you need: a 64-bit PC with 8 GB of memory, virtualization turned on in the 
 
 To remove Halka completely: stop all phones, uninstall Halka in Windows Settings, then delete the folder ".halka" in your user folder. It holds the downloaded Android versions and everything on your phones.
 
-Good to know: the SIM is simulated, so calls and SMS never reach a real network. Some apps made only for ARM phones do not run. Google decides about signing in to Google accounts.
+Good to know: the SIM is simulated, so calls and SMS never reach a real network. Some apps made only for ARM phones do not run. Speed and games have not been measured on real PCs yet. Google decides about signing in to Google accounts.
 
 Halka is an independent project. It is not made or approved by Google. Android and Google Play are trademarks of Google LLC.
 
@@ -69,7 +70,7 @@ Why runFullTrust: Halka is a Win32 desktop app (.NET). It starts the emulator en
 
 Downloads: the person chooses an Android version and accepts Google's license; Halka then gets the engine and the Android image from Google's own server (dl.google.com) and checks them against Google's list. This is the described purpose of the app. Nothing is downloaded from the developer.
 
-Privacy: one anonymous message a day is sent only after the person says yes to a question in the app.
+Privacy: one message a day, without a name or account, is sent only after the person says yes to a question in the app.
 
 ## Age rating questions
 

@@ -16,7 +16,7 @@
 
 [All downloads](https://github.com/phpcarry32/Halka-Emulator/releases/latest) · [Features](#features) · [Install](#install) · [Terminal commands](#terminal-commands) · [FAQ](#faq)
 
-<img src="docs/android-17-emulator-windows.jpg" width="900" alt="Halka Emulator running Android 17 on Windows: an incoming test call, the Devices panel with cloned phones, and the tools for recording and macros">
+<img src="docs/android-17-emulator-windows.jpg" width="900" alt="Halka Emulator with Android 17 on its screen: an incoming test call, the Devices panel with cloned phones, and the tools for recording and macros">
 
 </div>
 
@@ -25,7 +25,8 @@ Android Emulator engine, in a small borderless window, and you do not need Andro
 phones side by side, and automating Android from the command line.
 
 > **Status: early.** Every change is tried automatically on real Android 14 (Windows, Linux and Intel Macs) and Android 17 (Linux) in slow virtual machines
-> without a graphics card. On Macs with an Apple chip Halka itself is tried, but Android could not be yet. Speed and games on a real PC have not been measured yet.
+> without a graphics card. On Macs with an Apple chip Halka itself is tried, but Android could not be yet. Speed, games and
+> the choice of the faster graphics card have not been tried on a real PC yet.
 
 ## Features
 
@@ -35,11 +36,13 @@ phones side by side, and automating Android from the command line.
 | **Google Play** | Play Store, Gmail and Google sign-in, or a smaller Android without Google |
 | **Many phones at once** | Clone a phone with its apps and data, run several together, and repeat your touches on all of them |
 | **Simulated SIM** | Receive test SMS and calls, set the signal, and choose 5G, 4G, 3G or slower |
-| **Proxy** | HTTP proxy with a login for each phone. The time zone follows the proxy, and WebRTC in Chrome stays behind it |
+| **Proxy** | An HTTP or SOCKS5 proxy for each phone, also with a login. The time zone follows the proxy, and WebRTC in Chrome stays behind it |
 | **DNS of your choice** | AdGuard, Cloudflare, Google, Quad9 or your own server for each phone, encrypted. Needs Android 9 or newer |
 | **Location and sensors** | GPS position, GPX routes, battery level, fingerprint, rotation |
 | **Install and share files** | APK, APKS, XAPK and APKM files, and files copied to the phone |
-| **Keyboard mapping and macros** | Put keys on spots of the screen, or record touches and play them again |
+| **Window** | A handle above the phone moves the window and makes it smaller or larger. Volume buttons beside the screen, full screen with F11 |
+| **Mouse and keyboard** | Scroll with the wheel, also sideways, and type in any language. Ctrl+V pastes from your computer, and Ctrl+A, C, X and Z work in Android |
+| **Keyboard keys and macros** | Put keys on spots of the screen, or record touches and play them again |
 | **Screenshots and video** | One button, saved in your Pictures folder |
 | **Quick start and snapshots** | The phone comes back as you left it, and you can save and return to any state |
 | **Watchdog** | If Android stops answering, Halka restarts it |
@@ -51,7 +54,7 @@ phones side by side, and automating Android from the command line.
 <table>
 <tr>
 <td align="center"><img src="docs/android-emulator-multiple-devices.jpg" alt="Devices panel of Halka Emulator: clone, start and delete several Android phones on one PC"><br><b>Many phones.</b> Clone one, or start them all</td>
-<td align="center"><img src="docs/android-emulator-sms-proxy.jpg" alt="SIM and network panel of Halka Emulator: send a test SMS, make a test call, set the network speed and a proxy"><br><b>SIM and network.</b> Test SMS, calls, 5G and proxy</td>
+<td align="center"><img src="docs/android-emulator-sms-proxy.jpg" alt="SIM and network panel of Halka Emulator: send a test SMS, make a test call, set the network speed, a proxy and the DNS"><br><b>SIM and network.</b> Test SMS, calls, 5G, proxy and DNS</td>
 </tr>
 <tr>
 <td align="center"><img src="docs/android-emulator-keyboard-macros.jpg" alt="Tools panel of Halka Emulator: record the screen, rotate, map keyboard keys and record macros"><br><b>Tools.</b> Recording, keyboard mapping, macros</td>
@@ -59,7 +62,8 @@ phones side by side, and automating Android from the command line.
 </tr>
 </table>
 
-<sub>Halka's window, showing screens captured from Android 17 with Google Play running in Halka.</sub>
+<sub>The window of Halka 0.3.20, drawn by its own code. The Android screens in it were captured earlier from Android 17 with Google Play running in Halka;
+the clock and the status icons were set with Android's demo mode.</sub>
 
 ## Install
 
@@ -92,7 +96,7 @@ New versions arrive inside Halka itself.
 | Free disk space | About 15 GB, better on an SSD |
 | Processor | On a PC: virtualization turned on in the BIOS. On a Mac: nothing to do |
 
-`halka doctor` checks these for you.
+`halka doctor` checks the memory and the disk space and, once the engine is installed, virtualization.
 
 ## Choose your Android version
 
@@ -101,12 +105,12 @@ New devices use Android 17 with Google Play, so Play Store and Gmail sign-in are
 
 ```
 halka images                      halka images all
-halka new work --android 15       halka new old-phone --android 9 --type light
+halka new work --android 15       halka new old-phone --android 8.1 --type light
 halka images install 16           halka images remove "android-36;default;x86_64"
 ```
 
 `--type` is `play` (Play Store), `google` (Google services only) or `light` (no Google, smallest).
-Each device keeps the version it was made with. Very old versions may not know some of the commands below.
+Not every version comes in every type; `halka images` shows what there is. Each device keeps the version it was made with. Very old versions may not know some of the commands below.
 
 ## Run many Android phones at once
 
@@ -117,7 +121,7 @@ halka -d halka-2 install app.apk  halka -d all sms 01700000000 "Hello"
 ```
 
 You can create as many as your disk holds. Each running device took 3.5 GB (light) to 4.7 GB (Google Play) of RAM in our tests, which sets how many can
-run together; the engine allows 64 at most. In the window, **Devices** does the same, and can repeat your touches on all open devices.
+run together. That was with the memory setting at 2.5 GB. On a computer with 24 GB of RAM or more a new device gets 4 GB and takes more; the engine allows 64 at most. In the window, **Devices** does the same, and can repeat your touches on all open devices.
 
 ## Terminal commands
 
@@ -139,7 +143,7 @@ halka config ram 3072             halka usage off
 halka help
 ```
 
-What the window can do can be done here too, except recording a macro. And there is more: `halka shell`, `halka adb` and `halka console` give direct access
+What the window does with Android can be done here too, except recording a macro. And there is more: `halka shell`, `halka adb` and `halka console` give direct access
 to Android and the engine. `halka help` lists every command.
 
 `--watch` keeps an eye on Android and restarts it if it stops answering. The app window does this by default.
@@ -148,6 +152,7 @@ to Android and the engine. `halka help` lists every command.
 
 - The proxy covers everything that respects Android's proxy setting: browsers, Play Store and most apps. An app that ignores it still uses your PC's address. WebRTC protection works in Chrome only. On a device's very first start the proxy begins a moment after Android is ready.
 - The proxy, with its password, is stored in Halka's folder in your user profile: on Windows encrypted for your Windows account, on a Mac as plain text. Its time zone is looked up at ipwho.is, ipapi.co or ipinfo.io, through the proxy itself.
+- The DNS of your choice needs Android 9 or newer. It looks up web addresses, encrypted, straight from your computer and not through the proxy. Pages opened through a proxy are looked up by the proxy.
 - The SIM is simulated. Calls, SMS and network types are for testing and never reach a real mobile operator. 5G mode only removes the speed limit.
 - Google decides about Google accounts. It may still ask for a phone number or refuse a sign-in, and Halka does not hide that it is an emulator.
 - On Windows and Intel Macs, apps built only for ARM phones may not run. On Macs with an Apple chip Android itself is ARM, so those apps fit there.
@@ -179,6 +184,13 @@ Yes. Install apps, tap, type, take screenshots, send test SMS and more with [`ha
 **Which Android versions can I use?**
 Android 5 to Android 17, and the betas that Google publishes.
 
+**Chrome stays black. What can I do?**
+Open Settings in Halka, choose Graphics: **PC's GPU, Chrome fix**, then stop and start the phone. In the terminal: `halka config gpu host-no-vulkan`.
+If that does not help, choose **Without GPU**, which is slow.
+
+**Can I block ads in Android?**
+Many of them: choose AdGuard as the DNS in SIM and network, or run `halka dns adguard`. Ads that come from the same address as the page or video stay.
+
 **Is it good for games?**
 Not tested yet, and games built only for ARM phones may not run. For heavy games an emulator made for gaming is the safer choice today.
 
@@ -205,9 +217,9 @@ Everything that Halka sends, and to whom, is on one page: [Privacy](PRIVACY.md).
 
 ## Where things are kept
 
-Everything Halka downloads or creates is in `.halka` in your user folder (`%USERPROFILE%\.halka` on Windows, `~/.halka` on a Mac). Set `HALKA_HOME` to use another folder.
+Android, your phones and the settings are in `.halka` in your user folder (`%USERPROFILE%\.halka` on Windows, `~/.halka` on a Mac). Set `HALKA_HOME` to use another folder.
 Uninstalling Halka leaves this folder in place, so your Android data survives; delete it yourself to free the space.
-Screenshots and recordings go to `Pictures\Halka`.
+Screenshots and recordings go to the folder `Halka` in your Pictures. The few things that Halka writes elsewhere are listed under [Privacy](PRIVACY.md#what-stays-on-your-computer).
 
 ## Build from source
 
@@ -219,7 +231,7 @@ dotnet run --project src/Halka.App
 dotnet run --project src/Halka.Cli -- help
 ```
 
-To build the installer: `dotnet tool install -g vpk --version 1.2.161`, then run `./build-installer.sh` in Git Bash.
+To build the installer: `dotnet tool install -g vpk --version 1.2.161`, then run `./build-installer.sh` in Git Bash, or `./build-mac.sh` on a Mac.
 
 | Folder | What it holds |
 | --- | --- |

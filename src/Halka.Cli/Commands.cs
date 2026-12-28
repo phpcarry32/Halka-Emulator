@@ -19,7 +19,7 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
                                               all       betas and special builds too
         halka images install <version>      Download one more version
         halka images remove <id>            Free the space again
-        halka doctor                        Check that this PC is ready
+        halka doctor                        Check that this computer is ready
         halka start [--window] [--watch]    Start Android and wait until it is ready
                                               --window  also show the engine's own window
                                               --watch   stay open and restart it if it hangs
@@ -51,13 +51,14 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
         halka call|hangup <number>          Receive or end a call (simulated)
         halka network <full|5g|4g|3g|edge|2g|off>
         halka signal <0-4>                  Set the signal bars
-        halka proxy                          show the proxy of this device
-        halka proxy <proxy|off>              host:port, host:port:user:password or socks5://user:password@host:port
-                                             The time zone follows the proxy and Chrome's WebRTC cannot go around it.
-                                             Add --keep-timezone or --allow-webrtc to leave either alone.
-        halka dns                            show the DNS of this device
-        halka dns <name|off>                 adguard, adguard-family, cloudflare, google, quad9
-                                             or a server of your own such as abc123.d.adguard-dns.com
+        halka proxy                         Show the proxy of this device
+        halka proxy <proxy|off>             host:port, host:port:user:password or socks5://user:password@host:port
+                                              The time zone follows the proxy and Chrome's WebRTC cannot go around it.
+                                              Add --keep-timezone or --allow-webrtc to leave either alone.
+        halka dns                           Show the DNS of this device
+        halka dns <name|off>                Choose the DNS (Android 9 or newer): adguard,
+                                              adguard-family, cloudflare, google, quad9 or a server
+                                              of your own such as abc123.d.adguard-dns.com
         halka route <file.gpx> [km/h]       Move along a GPX track
         halka wifi|data|bluetooth|airplane <on|off>
 
@@ -82,6 +83,7 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
         halka macro <list|play|delete> [name] [times]
                                             Macros are recorded in the Halka window
         halka keymap [set <key> <x> <y> | remove <key>]
+                                            Put a key on a spot, from 0 to 1: set W 0.5 0.9
         halka key <back|home|recents|power|volume-up|...>
 
         Files and screen
@@ -99,6 +101,10 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
 
         Halka itself
         halka config [name] [value]         ram, cores, gpu, width, height, density, watchdog, quickboot
+                                              gpu host                  the GPU of this computer
+                                              gpu host-no-vulkan        the same, if Chrome stays black
+                                              gpu swiftshader_indirect  without GPU, slow
+                                              gpu auto                  the engine chooses
         halka usage [on|off]                Whether the app window counts this Halka once a day
         halka report [what went wrong]      A link that opens a bug report with the details filled in
         halka update                        Update the Android engine to Google's newest stable
