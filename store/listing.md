@@ -1,7 +1,10 @@
 # The page in the Microsoft Store
 
-Copy each part into the field of the same name in Partner Center. Pictures: `store/screenshots`, in the order of their numbers.
-Store logo (300 x 300): `store/store-icon-300.png`.
+This file is the only source for the submission of Halka Emulator (Store ID 9P6MSJP724X9). Where a field in Partner Center differs, this file is right.
+Copy each part into the field of the same name and save each page. The Store listing is in English (United States).
+
+The owner does these by hand: the declaration under Age ratings, the uploads, and "Submit for certification".
+Pictures, for Desktop: `store/screenshots`, in the order of their numbers. Store logo (300 x 300): `store/store-icon-300.png`.
 
 | Field | Answer |
 | --- | --- |
@@ -12,6 +15,12 @@ Store logo (300 x 300): `store/store-icon-300.png`.
 | Support | `https://github.com/phpcarry32/Halka-Emulator/issues` |
 | System requirements | Minimum: 8 GB memory, x64. Recommended: 16 GB memory |
 | Device family | Windows 10/11 Desktop only |
+| Markets, visibility | All markets, everyone can find it in the Store |
+| Publishing hold | Publish as soon as it passes certification |
+| Copyright and trademark info | Copyright 2026 phpcarry32 and the Halka Emulator contributors. Android and Google Play are trademarks of Google LLC. |
+| Additional license terms | Apache License 2.0: `https://github.com/phpcarry32/Halka-Emulator/blob/main/LICENSE` |
+| Developed by | PHPCARRY |
+| Restricted capability runFullTrust | The text after "Why runFullTrust" below. The field appears after the package is uploaded |
 
 ## Short description
 
@@ -62,4 +71,4 @@ Privacy: one anonymous message a day is sent only after the person says yes to a
 
 ## Age rating questions
 
-A utility for developers. No violence, no gambling, no purchases, no user-to-user communication by Halka itself, no location sharing. If asked whether the app gives access to the internet or to other apps: yes, Android inside it contains a browser and can install apps.
+Online content: yes, because Android inside Halka has a browser and can have the Play Store. A utility for developers. No violence, no gambling, no purchases, no user-to-user communication by Halka itself, no location sharing. If asked whether the app gives access to the internet or to other apps: yes, Android inside it contains a browser and can install apps.
