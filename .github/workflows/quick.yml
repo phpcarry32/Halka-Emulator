@@ -1,0 +1,35 @@
+name: quick start
+on: { push: { branches: ['test/quick-start'] } }
+env: { AVALONIA_TELEMETRY_OPTOUT: 1, DOTNET_CLI_TELEMETRY_OPTOUT: 1, HALKA_HOME: 'D:\halka home', MSYS_NO_PATHCONV: 1, MSYS2_ARG_CONV_EXCL: '*' }
+jobs:
+  try:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { cores: [2, 3], copy: [1, 2, 3] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { global-json-file: global.json }
+      - shell: bash
+        run: dotnet publish src/Halka.Cli -c Release -r win-x64 --self-contained -o cli | tail -1
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          export PATH="$PWD/cli:$PATH"; adb="$HALKA_HOME/sdk/platform-tools/adb"
+          yes yes | halka setup --android 14 --type light | tr '\r' '\n' | tail -n 1
+          halka config gpu swiftshader_indirect; halka config cores ${{ matrix.cores }}
+          timeout 600 halka start; sleep 20; timeout 100 halka stop
+          froze=0; all=0; end=$((SECONDS + 1300))
+          while [ $SECONDS -lt $end ] && [ $all -lt 30 ]; do
+            all=$((all + 1)); t=$SECONDS; r=$(timeout 300 halka start 2>&1 | tail -n 1); took=$((SECONDS - t)); at=never; t=$SECONDS
+            while [ $((SECONDS - t)) -lt 15 ]; do
+              if [ "$(timeout 8 "$adb" -s emulator-5554 shell echo hi 2> /dev/null | tr -d '\r')" != hi ]; then at=$((SECONDS - t - 8)); break; fi; sleep 0.3
+            done
+            if [ $at != never ]; then
+              froze=$((froze + 1)); sleep 30; back=no; [ "$(timeout 8 "$adb" -s emulator-5554 shell echo hi 2> /dev/null | tr -d '\r')" = hi ] && back=yes
+              echo "ROUND $all start $took s, FROZE after $at s, back 40 s later: $back"
+              powershell -Command "Get-Process qemu* | Select-Object Id, CPU, Responding | Format-Table -HideTableHeaders; Start-Sleep 3; Get-Process qemu* | Select-Object CPU | Format-Table -HideTableHeaders" | grep -v '^\s*$'
+              t=$SECONDS; timeout 100 halka stop > /dev/null 2>&1; echo "   stop took $((SECONDS - t)) s"; timeout 400 halka start > /dev/null 2>&1; sleep 15; timeout 100 halka stop > /dev/null 2>&1
+            else echo "ROUND $all start $took s, fine"; t=$SECONDS; timeout 100 halka stop > /dev/null 2>&1; fi
+          done
+          echo "RESULT cores ${{ matrix.cores }}: $froze of $all froze"
