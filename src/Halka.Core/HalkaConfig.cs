@@ -37,20 +37,21 @@ public sealed record HalkaConfig
     [JsonIgnore] public string EngineGpu => Gpu == NoVulkan ? "host" : Gpu;
 
     /// <summary>Defaults sized to the PC.</summary>
-    public static HalkaConfig DefaultsFor(int logicalCores)
+    public static HalkaConfig DefaultsFor(int logicalCores, long totalMemory = 0)
     {
         return new HalkaConfig
         {
             Image = AndroidImage.Recommended,
             // The tall shape of today's phones, at a size that stays light to draw.
             Width = 720, Height = 1600, Density = 280,
-            RamMb = MinRamMb,
+            // Android with Google Play is quicker with more memory, and a PC with 24 GB or more does not miss it.
+            RamMb = totalMemory >= 23L << 30 ? 4096 : MinRamMb,
             Cores = logicalCores >= 8 ? 4 : 2,
         };
     }
 
     public static HalkaConfig DefaultsForThisPc() =>
-        DefaultsFor(Environment.ProcessorCount);
+        DefaultsFor(Environment.ProcessorCount, PcMemory.Total() ?? 0);
 
     public static HalkaConfig Load(HalkaPaths paths)
     {

@@ -135,6 +135,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
         foreach (var other in new DeviceManager(paths).List())
             if (new EmulatorHost(paths.For(other)).Current() is { } o) busy.UnionWith([o.ConsolePort, o.ConsolePort + 1, o.GrpcPort]);
         var (console, grpc) = again is null ? PickPorts(busy) : (again.ConsolePort, again.GrpcPort);
+        if (config.EngineGpu == "host") GraphicsCard.PreferFast(paths.EmulatorExe);
         File.Delete(paths.WrittenFile);
         var fresh = again is not null || MustStartFresh;
         AtomicFile.Write(paths.OpenFile, fresh ? Fresh : Quick);

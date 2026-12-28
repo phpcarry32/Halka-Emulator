@@ -25,9 +25,26 @@ public static partial class PcMemory
         if (OperatingSystem.IsMacOS())
             try { return FromVmStat(Shell.RunAsync("/usr/bin/vm_stat", [], TimeSpan.FromSeconds(5)).GetAwaiter().GetResult().Text); }
             catch (HalkaException) { return null; }
+        return FromProc("MemAvailable:");
+    }
+
+    static long? FromProc(string name)
+    {
         if (!File.Exists("/proc/meminfo")) return null;
-        var line = File.ReadLines("/proc/meminfo").FirstOrDefault(l => l.StartsWith("MemAvailable:", StringComparison.Ordinal));
+        var line = File.ReadLines("/proc/meminfo").FirstOrDefault(l => l.StartsWith(name, StringComparison.Ordinal));
         return line is null ? null : long.Parse(line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]) * 1024;
+    }
+
+    /// <summary>All the memory of the PC in bytes, or null when the system does not say.</summary>
+    public static long? Total()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var s = new Status { Length = (uint)Marshal.SizeOf<Status>() };
+            return Query(ref s) ? (long)s.Total : null;
+        }
+        if (!OperatingSystem.IsMacOS()) return FromProc("MemTotal:");
+        return GC.GetGCMemoryInfo().TotalAvailableMemoryBytes is > 0 and var all ? all : null;
     }
 
     /// <summary>macOS counts memory in pages, and gives back the ones that are only kept in case they are needed again.</summary>

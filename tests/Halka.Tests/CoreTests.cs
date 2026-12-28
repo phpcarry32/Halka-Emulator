@@ -30,6 +30,30 @@ public class ConfigTests
     }
 
     [Fact]
+    public void The_faster_graphics_card_and_more_memory_are_chosen_by_themselves()
+    {
+        Assert.Equal(HalkaConfig.MinRamMb, HalkaConfig.DefaultsFor(8, 16L << 30).RamMb);
+        Assert.Equal(4096, HalkaConfig.DefaultsFor(8, (32L << 30) - (300 << 20)).RamMb);
+        Assert.Equal("host", HalkaConfig.DefaultsForThisPc().Gpu);
+        Assert.True(PcMemory.Total() > PcMemory.Free());
+
+        var home = Directory.CreateTempSubdirectory("halka").FullName;
+        var exe = Path.Combine(home, "emulator.exe");
+        var qemu = Path.Combine(Directory.CreateDirectory(Path.Combine(home, "qemu", "windows-x86_64")).FullName, "qemu-system-x86_64.exe");
+        File.WriteAllText(qemu, "");
+        Assert.Equal([exe, qemu], GraphicsCard.Programs(exe));
+        GraphicsCard.PreferFast(exe);
+        if (!OperatingSystem.IsWindows()) return;
+        using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\DirectX\UserGpuPreferences", true)!;
+        Assert.Equal("GpuPreference=2;", key.GetValue(qemu));
+        // What the person chose in Windows is not touched.
+        key.SetValue(qemu, "GpuPreference=1;");
+        GraphicsCard.PreferFast(exe);
+        Assert.Equal("GpuPreference=1;", key.GetValue(qemu));
+        key.DeleteValue(qemu); key.DeleteValue(exe);
+    }
+
+    [Fact]
     public async Task A_helper_that_keeps_the_pipe_open_cannot_hang_a_call()
     {
         if (OperatingSystem.IsWindows()) return;

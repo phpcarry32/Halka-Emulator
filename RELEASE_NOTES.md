@@ -10,6 +10,7 @@ If Halka is already installed, use Settings, Check for updates.
 - **A handle above the phone** to move the window while Android runs, with buttons for smaller and larger. Double-click it for full screen
 - Volume buttons beside the screen
 - Easier browsing: every turn of the wheel counts, sideways scrolling, Page Up and Page Down, Ctrl+A/C/X/Z, and letters of every language
+- On a laptop with two graphics cards Halka asks Windows for the faster one. On a PC with 24 GB of memory or more, a new phone gets 4 GB
 - Smaller, lighter panels that fit beside the phone without scrolling
 - If Chrome stays black on your PC: Settings, Graphics, "PC's GPU, Chrome fix"
 - On Windows the proxy with its password is now stored encrypted for your Windows account. Set a proxy once more to encrypt one that you saved before
