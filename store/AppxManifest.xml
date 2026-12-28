@@ -21,7 +21,7 @@
     <Resource Language="en-us" />
   </Resources>
   <Applications>
-    <Application Id="Halka" Executable="HalkaEmulator.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="Halka" Executable="HalkaEmulator.exe" EntryPoint="Windows.FullTrustApplication" desktop4:SupportsMultipleInstances="true">
       <uap:VisualElements DisplayName="Halka Emulator" Description="A light Android emulator" BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" />
       <Extensions>
