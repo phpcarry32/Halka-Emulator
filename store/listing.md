@@ -19,9 +19,11 @@ A light, open-source Android emulator for your PC. No ads, no account.
 
 ## Description
 
-Halka Emulator runs Android on your Windows PC in a clean window without borders. It is free, open source, and shows no ads.
+Halka Emulator runs Android on your Windows PC in a clean window without borders. It needs Google's Android Emulator and an Android system image, and downloads both from Google after you accept Google's license. It also needs hardware virtualization, with Windows Hypervisor Platform turned on or the Android Emulator hypervisor driver installed.
 
-Choose the Android version you want, from Android 5 to the newest, with or without Google Play. Halka downloads it straight from Google and starts it. You do not need Android Studio or any other software.
+Halka is free, open source, and shows no ads.
+
+Choose the Android version you want, from Android 5 to the newest. Google Play is available from Android 9. You do not need Android Studio.
 
 Made for people who test apps, and for everyone who wants a phone on the PC:
 • Run several phones at once, and clone one with all its apps
@@ -30,11 +32,13 @@ Made for people who test apps, and for everyone who wants a phone on the PC:
 • Give each phone its own proxy, with a matching time zone
 • Put keyboard keys on the screen, and record and replay macros
 • Take screenshots and videos with one button
-• Do everything from the terminal with the "halka" command
+• Control your phones from the terminal with the "halka" command
 
 If Android stops answering, Halka restarts it.
 
-What you need: a 64-bit PC with 8 GB of memory, virtualization turned on in the BIOS, and about 15 GB of free disk space. The first start downloads about 1.6 GB, or about 3 GB with Google Play.
+What you need: a 64-bit PC with 8 GB of memory, virtualization turned on in the BIOS, and about 15 GB of free disk space. The first download is about 1.6 GB for Android 17, or about 3 GB with Google Play. Older versions are smaller.
+
+To remove Halka completely: stop all phones, uninstall Halka in Windows Settings, then delete the folder ".halka" in your user folder. It holds the downloaded Android versions and everything on your phones.
 
 Good to know: the SIM is simulated, so calls and SMS never reach a real network. Some apps made only for ARM phones do not run. Google decides about signing in to Google accounts.
 
@@ -48,7 +52,7 @@ android emulator, emulator, apk, app testing, virtual phone, adb, android
 
 Halka Emulator is an open-source desktop app (https://github.com/phpcarry32/Halka-Emulator) that starts Google's official Android Emulator. No sign-in is needed.
 
-How to test: open Halka, read and accept Google's Android SDK license, choose "Android 14" without Google Play (about 1.6 GB), press Download, then Start. The first start of Android can take a few minutes. The PC needs hardware virtualization (Intel VT-x or AMD-V, with Windows Hypervisor Platform or the Android Emulator hypervisor driver). In a virtual machine without nested virtualization Halka opens and downloads, but Android cannot start; Halka then says why.
+How to test: open Halka, read and accept Google's Android SDK license, choose "Android 14" without Google Play (about 1.2 GB), press Download, then Start. The first start of Android can take a few minutes. The PC needs hardware virtualization (Intel VT-x or AMD-V, with Windows Hypervisor Platform or the Android Emulator hypervisor driver; the Store package itself contains no driver). In a virtual machine without nested virtualization Halka opens and downloads, but Android cannot start; Halka then says why.
 
 Why runFullTrust: Halka is a Win32 desktop app (.NET). It starts the emulator engine as a separate process, talks to it on local ports, and keeps the Android disk images in the user profile.
 

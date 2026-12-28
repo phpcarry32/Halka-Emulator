@@ -10,14 +10,15 @@ This is about Halka Emulator, the program, from the Microsoft Store or from GitH
 | --- | --- | --- |
 | The version of Halka, the main version of Windows or macOS, and the version of Android | Once a day, **only if you said yes** when Halka asked | [Aptabase](https://aptabase.com/legal/privacy), which works out the country and region from your internet address |
 | Requests for the list of Android versions and the files | When you look for or download an Android version | Google |
-| A request for the time zone of your proxy | Only when you set a proxy and leave "Match the time zone" on | ipwho.is, ipapi.co or ipinfo.io, through that proxy |
+| A request for the address, place and time zone of your proxy | Only if you use a proxy: when you set it while Android is on, and each time that phone starts, also with "Match the time zone" off | ipwho.is, ipapi.co or ipinfo.io, through that proxy |
 | A look for a newer Halka | A few times a day, not in the copy from the Microsoft Store | GitHub |
 
 Like every website, these services see the internet address that the request comes from. Counting holds no name, no account and no number
 that stays the same from day to day. Turn it off in Settings or with `halka usage off`.
 
-**Report a problem** opens a page on GitHub with your versions, settings and the error filled in. Nothing is sent until you press the button
-there, and the report is public.
+**Report a problem** opens a page on GitHub in your browser. Its link carries your versions, a few settings, the memory and processor threads of
+your PC, and the error, so GitHub receives these when the page opens. Halka first tries to take out names, addresses and proxy logins.
+The report becomes public only when you submit it there.
 
 ## What stays on your computer
 
