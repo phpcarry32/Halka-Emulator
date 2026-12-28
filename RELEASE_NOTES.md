@@ -7,6 +7,7 @@
 If Halka is already installed, use Settings, Check for updates.
 
 - **Choose the DNS of a phone**, for example AdGuard, which blocks many ads. In SIM and network, or with `halka dns adguard`. Needs Android 9 or newer
+- **A handle above the phone** to move the window while Android runs, with buttons for smaller and larger. Double-click it for full screen
 - Volume buttons beside the screen
 - On Windows the proxy with its password is now stored encrypted for your Windows account. Set a proxy once more to encrypt one that you saved before
 - If the proxy's own process ends while a phone runs, Halka starts it again

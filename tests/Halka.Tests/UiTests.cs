@@ -176,7 +176,7 @@ public class UiTests
     public Task Settings_panel_grows_the_window() => Render("settings", (vm, _) => { vm.Phase = Phase.Off; vm.TogglePanelCommand.Execute("settings"); },
         (vm, w) =>
         {
-            Assert.Equal(780 * 720 / 1600 + 60 + 320, w.Width); // the phone's own shape, the rail, the panel
+            Assert.Equal((780 - 36) * 0.45 + 60 + 320, w.Width, 1.0); // the phone's own shape without the handle, the rail, the panel
             Assert.Matches(@"^Halka \d+\.\d+\.\d+$", vm.Updater.Version);
         });
 
@@ -198,6 +198,29 @@ public class UiTests
     });
 
     [Fact]
+    public Task The_handle_floats_above_a_running_phone_and_resizes_it() => Render("handle", (vm, w) =>
+    {
+        vm.Phase = Phase.Running;
+        w.Show(new Frame(72, 160, Enumerable.Repeat((byte)120, 72 * 160 * 4).ToArray()));
+        Dispatcher.UIThread.RunJobs();
+    }, (_, w) =>
+    {
+        void Press(string name) { w.FindControl<Avalonia.Controls.Button>(name)!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent)); Dispatcher.UIThread.RunJobs(); }
+        Border Stage() => w.FindControl<Border>("Stage")!;
+        var before = Stage().Bounds;
+        // Nothing of the phone lies under the handle.
+        Assert.True(w.FindControl<Border>("Handle")!.Bounds.Bottom <= before.Top);
+        Press("Smaller");
+        var small = Stage().Bounds;
+        Assert.True(small.Height < before.Height);
+        Assert.Equal(0.45, small.Width / small.Height, 0.01);
+        Press("Larger");
+        Assert.Equal(before.Height, Stage().Bounds.Height, 2.0);
+        for (var i = 0; i < 20; i++) Press("Smaller");
+        Assert.True(w.Height >= w.MinHeight);
+    });
+
+    [Fact]
     public Task Dns_is_chosen_in_the_panel() => Render("dns", (vm, w) =>
     {
         vm.Phase = Phase.Off;
@@ -210,6 +233,22 @@ public class UiTests
         Assert.False(vm.DnsIsOwn);
         vm.Dns = vm.DnsChoices[^1];
         Assert.True(vm.DnsIsOwn);
+        vm.DnsText = "adgard";
+        vm.ApplyDnsCommand.Execute(null);
+        Wait(() => !vm.ApplyDnsCommand.IsRunning);
+        Assert.StartsWith("Give the name", vm.DnsStatus);
+        Assert.False(vm.HasNotice);
+        // Changed from the terminal: the panel shows it when it is opened again.
+        new DnsControl(new EmulatorHost(vm.Paths)).SetAsync("quad9").Wait();
+        vm.TogglePanelCommand.Execute("sim");
+        vm.TogglePanelCommand.Execute("sim");
+        Wait(() => vm.Dns!.Value == "dns.quad9.net");
+
+        static void Wait(Func<bool> done)
+        {
+            for (var i = 0; i < 200 && !done(); i++) { Thread.Sleep(20); Dispatcher.UIThread.RunJobs(); }
+            Assert.True(done());
+        }
     });
 
     [Theory, InlineData(0.4, 360, 800), InlineData(0.6, 540, 1200), InlineData(1.4, 720, 1600)]
@@ -250,8 +289,8 @@ public class UiTests
         if (turned) return;
         w.Settle();
         Dispatcher.UIThread.RunJobs();
-        Assert.Equal(w.Height * shape, w.Width - 380, 1.0);
-        Assert.Equal(w.Height, w.FindControl<Border>("Stage")!.Bounds.Height, 1.0);
+        Assert.Equal((w.Height - 36) * shape, w.Width - 380, 1.0);
+        Assert.Equal(w.Height - 36, w.FindControl<Border>("Stage")!.Bounds.Height, 1.0);
     });
 
     [Fact]
@@ -306,7 +345,7 @@ public class UiTests
         vm.Rotation = 1;
     }, (_, w) =>
     {
-        Assert.InRange((w.Width - 60) / w.Height, 2.2, 2.25);
+        Assert.InRange((w.Width - 60) / (w.Height - 36), 2.2, 2.25);
         // The two groups of buttons must not lie on each other, however low the window is.
         w.Height = w.MinHeight;
         Dispatcher.UIThread.RunJobs();

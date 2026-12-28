@@ -190,7 +190,9 @@ public sealed class EmulatorHost(HalkaPaths paths)
         try
         {
             var text = await ConsoleQueryAsync(command, ct, TimeSpan.FromMinutes(5));
-            if (action != "load" || await AnswersAsync(r, ct)) return text;
+            if (action != "load") return text;
+            // The snapshot also brought back the DNS and the proxy of its time.
+            if (await AnswersAsync(r, ct)) return await ConnectAsync(ct) is { } trouble ? $"{text}\n{trouble}".Trim() : text;
         }
         catch (HalkaException) when (action == "load" && !ct.IsCancellationRequested) { if (await AnswersAsync(r, ct)) throw; }
         // On some PCs the engine hangs after loading. The snapshot's disk is in place by then, so start Android from it.
@@ -322,6 +324,20 @@ public sealed class EmulatorHost(HalkaPaths paths)
         return DateTimeOffset.UtcNow - r.StartedAt < WatchdogPolicy.BootLimit ? EmulatorState.Booting : EmulatorState.NotResponding;
     }
 
+    /// <summary>Gives Android the proxy and the DNS that were chosen for it, and returns what did not work.</summary>
+    async Task<string?> ConnectAsync(CancellationToken ct)
+    {
+        List<string> trouble = [];
+        // The proxy comes first, so that little is sent from the PC's own address.
+        try { await new ProxyControl(this).ApplyAsync(ct); }
+        catch (HalkaException e) { trouble.Add(e.Message); }
+        try { var dns = new DnsControl(this); if (await dns.ApplyAsync(ct)) await dns.TestAsync(ct); }
+        catch (HalkaException e) { trouble.Add(e.Message); }
+        return trouble.Count == 0 ? null : string.Join('\n', trouble);
+    }
+
+    public async Task<bool> IsUpAsync(CancellationToken ct = default) => Current() is { } r && await IsBootedAsync(r, ct);
+
     /// <summary>What did not work at the last start, although Android runs: the home screen or the device's proxy.</summary>
     public string? Trouble { get; private set; }
 
@@ -359,10 +375,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
                     if (!await WaitHomeAsync(r, left < more ? left : more, ct))
                         Trouble = "Android runs, but its home screen has not appeared yet. Wait a little, or stop and start it again.";
                 }
-                try { await new DnsControl(this).ApplyAsync(ct); }
-                catch (HalkaException e) { Trouble = e.Message; }
-                try { await new ProxyControl(this).ApplyAsync(ct); }
-                catch (HalkaException e) { Trouble = e.Message; }
+                if (await ConnectAsync(ct) is { } trouble) Trouble = trouble;
                 return r;
             }
             if (clock.Elapsed > nudge)

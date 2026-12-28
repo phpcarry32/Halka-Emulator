@@ -342,7 +342,7 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
     async Task<int> DnsAsync(string[] a, CancellationToken ct)
     {
         if (a.Length > 1) throw Usage("dns [<name>|off]");
-        if (a.Length == 0) { output.WriteLine(DnsControl.TitleOf(HalkaConfig.Load(_host.Paths).Dns)); return 0; }
+        if (a.Length == 0) { output.WriteLine(DnsControl.TitleOf(await new DnsControl(_host).GetAsync(ct))); return 0; }
         var now = await new DnsControl(_host).SetAsync(a[0], ct);
         output.WriteLine($"{DnsControl.TitleOf(DnsControl.Parse(a[0]))}. {(now ? "It is in use now." : "It is used when this device starts.")}");
         return 0;

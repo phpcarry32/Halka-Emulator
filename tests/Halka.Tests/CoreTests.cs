@@ -793,6 +793,9 @@ public class DnsTests
     {
         Assert.Equal("dns.google", DnsControl.Earlier("hostname\r\ndns.google\r\n"));
         Assert.Equal("off", DnsControl.Earlier("null\nnull"));
+        Assert.Equal("dns.google", DnsControl.Earlier("hostname\nDNS.Google"));
+        Assert.EndsWith("private_dns_mode off", DnsControl.BackTo("off\r\nnull"));
+        Assert.Contains("opportunistic", DnsControl.BackTo("null\nnull"));
         Assert.Contains("private_dns_specifier dns.quad9.net", DeviceCommands.Dns("quad9"));
     }
 }

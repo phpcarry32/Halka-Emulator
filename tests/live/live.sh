@@ -71,6 +71,7 @@ LIMIT=120 check "dns adguard" "In use now|in use now" halka dns adguard
 check "ads are not found" "\((0\.0\.0\.0|127\.0\.0\.1)\)|unknown host" halka shell "ping -c 1 -W 1 doubleclick.net 2>&1; true"
 LIMIT=120 check "dns that does not exist" "" "$BASH" -c "halka dns no-such-server.example.com 2>&1 | grep 'did not answer'"
 check "the earlier dns stays" "dns.adguard-dns.com" halka shell "settings get global private_dns_specifier"
+check "dns is shown" "dns.adguard-dns.com" halka dns
 check "dns off" "Automatic" halka dns off
 check "without it they are" "PING [^ ]* \((1[013-9]|[2-9])" halka shell "ping -c 1 -W 1 googleadservices.com 2>&1; true"
 check timezone "" halka timezone Asia/Dhaka

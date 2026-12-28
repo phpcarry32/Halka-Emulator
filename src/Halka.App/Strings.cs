@@ -27,6 +27,7 @@ public sealed class Strings
         ["updateFailed"] = "The update server could not be reached.", ["updateStore"] = "The Microsoft Store keeps this copy up to date.", ["updateNotInstalled"] = "Only an installed Halka can update itself.",
         ["firstStart"] = "Starting. The first time takes a few minutes and uses the computer heavily.",
         ["start"] = "Start", ["stop"] = "Stop", ["close"] = "Close window", ["minimize"] = "Minimize",
+        ["handle"] = "Drag to move. Double-click for full screen.", ["smaller"] = "Smaller", ["larger"] = "Larger",
         ["back"] = "Back", ["home"] = "Home", ["recents"] = "Recent apps",
         ["screenshot"] = "Screenshot", ["install"] = "Install APK", ["sim"] = "SIM and network", ["settings"] = "Settings",
         ["setupTitle"] = "Choose your Android",

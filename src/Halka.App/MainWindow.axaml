@@ -6,10 +6,25 @@
         WindowStartupLocation="CenterScreen">
   <!-- Three pieces float next to each other; there is no frame around them. -->
   <Panel Name="Root">
-    <Grid ColumnDefinitions="*,Auto,Auto">
+    <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,*">
+
+      <!-- the handle: it floats above the phone, holds the window while Android uses the whole screen below, and changes its size -->
+      <Panel Name="HandleSpace" Height="36" HorizontalAlignment="Right" Width="{Binding #Stage.Width}">
+        <Border Name="Handle" Width="168" Height="28" VerticalAlignment="Top" HorizontalAlignment="Center" CornerRadius="14" Background="{StaticResource Rail}" ToolTip.Tip="{Binding L[handle]}">
+         <Grid ColumnDefinitions="Auto,*,Auto">
+          <Button Classes="tool grip" Name="Smaller" Click="OnResize" Tag="-1" ToolTip.Tip="{Binding L[smaller]}" AutomationProperties.Name="{Binding L[smaller]}">
+            <Border Width="11" Height="1.7" CornerRadius="1" Background="{Binding $parent[Button].Foreground}" />
+          </Button>
+          <Border Grid.Column="1" Width="44" Height="4" CornerRadius="2" Background="#8A8D95" IsHitTestVisible="False" />
+          <Button Classes="tool grip" Name="Larger" Grid.Column="2" Click="OnResize" Tag="1" ToolTip.Tip="{Binding L[larger]}" AutomationProperties.Name="{Binding L[larger]}">
+            <Panel><Border Width="11" Height="1.7" CornerRadius="1" Background="{Binding $parent[Button].Foreground}" /><Border Width="1.7" Height="11" CornerRadius="1" Background="{Binding $parent[Button].Foreground}" /></Panel>
+          </Button>
+         </Grid>
+        </Border>
+      </Panel>
 
       <!-- screen -->
-      <Border Name="Stage" CornerRadius="28" ClipToBounds="True" Background="Black">
+      <Border Name="Stage" Grid.Row="1" CornerRadius="28" ClipToBounds="True" Background="Black">
        <Panel>
           <Viewbox Stretch="Uniform" IsVisible="{Binding IsLive}">
             <LayoutTransformControl Name="Turner">
@@ -151,7 +166,7 @@
       </Border>
 
       <!-- tool rail -->
-      <Grid Name="Rail" Grid.Column="1" Width="52" Margin="8,0,0,0" RowDefinitions="Auto,*,Auto">
+      <Grid Name="Rail" Grid.RowSpan="2" Grid.Column="1" Width="52" Margin="8,0,0,0" RowDefinitions="Auto,*,Auto">
        <Border CornerRadius="26" Background="{StaticResource Rail}">
         <StackPanel Spacing="2" Margin="7,10">
           <Button Classes="tool chrome" Click="OnClose" ToolTip.Tip="{Binding L[close]}" AutomationProperties.Name="{Binding L[close]}">
@@ -211,7 +226,7 @@
       </Grid>
 
       <!-- side panel -->
-      <Border Grid.Column="2" Width="312" Margin="8,0,0,0" CornerRadius="28" ClipToBounds="True" Background="{StaticResource Shell}" IsVisible="{Binding PanelOpen}">
+      <Border Grid.RowSpan="2" Grid.Column="2" Width="312" Margin="8,0,0,0" CornerRadius="28" ClipToBounds="True" Background="{StaticResource Shell}" IsVisible="{Binding PanelOpen}">
       <Grid RowDefinitions="*,Auto">
           <ScrollViewer Padding="22,18,22,14">
             <StackPanel Spacing="12">
@@ -258,7 +273,7 @@
                 <TextBlock Classes="h" Text="{Binding L[dns]}" />
                 <ComboBox Name="DnsBox" ItemsSource="{Binding DnsChoices}" SelectedItem="{Binding Dns}" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding L[dns]}" />
                 <TextBox Text="{Binding DnsText}" PlaceholderText="{Binding L[dnsHint]}" AutomationProperties.Name="{Binding L[dnsOwn]}" IsVisible="{Binding DnsIsOwn}" />
-                <Button Classes="act" Content="{Binding L[dnsUse]}" Command="{Binding ApplyDnsCommand}" />
+                <Button Classes="act" Content="{Binding L[dnsUse]}" Command="{Binding ApplyDnsCommand}" IsEnabled="{Binding CanSetDns}" />
                 <TextBlock Classes="note" Text="{Binding DnsStatus}" TextWrapping="Wrap" />
                 <Border Height="8" />
                 <StackPanel Spacing="8" IsEnabled="{Binding IsRunning}">

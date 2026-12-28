@@ -50,6 +50,11 @@
   <Style Selector="Button.tool.on">
     <Setter Property="Foreground" Value="{StaticResource Ink}" />
   </Style>
+  <Style Selector="Button.grip">
+    <Setter Property="Width" Value="36" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="CornerRadius" Value="14" />
+  </Style>
   <!-- A low window, such as a phone on its side, still shows every button. -->
   <Style Selector="Grid.low Button.tool">
     <Setter Property="Height" Value="31" />

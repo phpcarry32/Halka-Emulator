@@ -19,7 +19,7 @@ namespace Halka.App;
 public partial class MainWindow : Window
 {
     const double Edge = 5;
-    const double PanelWidth = 320, RailWidth = 60;
+    const double PanelWidth = 320, RailWidth = 60, HandleHeight = 36;
     ScreenClient? _screen;
     WriteableBitmap? _bitmap;
     bool _touching, _closing, _swallowText;
@@ -32,11 +32,12 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         SizeChanged += (_, e) => Rail.Classes.Set("low", e.NewSize.Height < 600);
-        // There is no title bar: the rail always drags the window, and so does the screen area while Android is off.
+        Handle.PointerPressed += (s, e) => { if (e.ClickCount == 2) ToggleFullScreen(); else OnDrag(s, e); };
+        // There is no title bar: the handle and the rail always drag the window, and so does the screen area while Android is off.
         Rail.PointerPressed += OnDrag;
         Stage.PointerPressed += (s, e) => { if (!Vm.IsRunning) OnDrag(s, e); };
         AddHandler(PointerPressedEvent, OnEdgePressed, RoutingStrategies.Tunnel);
-        AddHandler(PointerMovedEvent, (_, e) => Cursor = CursorFor(EdgeAt(e.GetPosition(this))), RoutingStrategies.Tunnel);
+        AddHandler(PointerMovedEvent, (_, e) => Cursor = EdgeAt(e.GetPosition(this)) is null && Handle.IsPointerOver ? Move : CursorFor(EdgeAt(e.GetPosition(this))), RoutingStrategies.Tunnel);
         Screen.PointerPressed += (_, e) =>
         {
             if (!Vm.IsRunning) return;
@@ -121,7 +122,7 @@ public partial class MainWindow : Window
     {
         if (open == _panelShown) return;
         _panelShown = open;
-        _settled = new(Width - RailWidth - (open ? 0 : PanelWidth), Height);
+        _settled = new(Width - RailWidth - (open ? 0 : PanelWidth), Height - HandleHeight);
         MinWidth = open ? 300 + PanelWidth : 300;
         Width = Math.Max(MinWidth, Width + (open ? PanelWidth : -PanelWidth));
         KeepOnScreen();
@@ -148,8 +149,8 @@ public partial class MainWindow : Window
         if (_unfitted) return;
         var room = Room();
         // Turned back, the phone is as large as the person last made it.
-        var height = Shape > 1 ? (_wideLength ?? Math.Min(1240, room.Width - Extra)) / Shape : _tallLength ?? 780;
-        Take(Math.Min(height, Math.Min(room.Height, (room.Width - Extra) / Shape)));
+        var height = Shape > 1 ? (_wideLength ?? Math.Min(1240, room.Width - Extra)) / Shape : _tallLength ?? 780 - HandleHeight;
+        Take(Math.Min(height, Math.Min(room.Height - HandleHeight, (room.Width - Extra) / Shape)));
     }
 
     double? _tallLength, _wideLength;
@@ -172,18 +173,20 @@ public partial class MainWindow : Window
     void ShapeStage()
     {
         var full = WindowState == WindowState.FullScreen;
-        var fit = Fit(new(Math.Max(1, Bounds.Width - Extra), Math.Max(1, Bounds.Height)), Shape);
+        HandleSpace.IsVisible = !full;
+        var fit = Fit(new(Math.Max(1, Bounds.Width - Extra), Math.Max(1, Bounds.Height - HandleHeight)), Shape);
         (Stage.Width, Stage.Height) = full ? (double.NaN, double.NaN) : (fit.Width, fit.Height);
         Stage.HorizontalAlignment = full ? Avalonia.Layout.HorizontalAlignment.Stretch : Avalonia.Layout.HorizontalAlignment.Right;
+        Stage.VerticalAlignment = full ? Avalonia.Layout.VerticalAlignment.Stretch : Avalonia.Layout.VerticalAlignment.Top;
     }
 
     /// <summary>After a pull at one edge, the other side follows, so that the window is exactly the phone again.</summary>
     public void Settle()
     {
         if (WindowState != WindowState.Normal || DataContext is null) return;
-        if (Math.Abs(Width - Extra - Height * Shape) < 2) { Remember(); return; }
+        if (Math.Abs(Width - Extra - (Height - HandleHeight) * Shape) < 2) { Remember(); return; }
         var room = Room() / 0.94;
-        Take(Math.Min(HeightAfterPull(_settled, new(Width - Extra, Height), Shape), Math.Min(room.Height, (room.Width - Extra) / Shape)));
+        Take(Math.Min(HeightAfterPull(_settled, new(Width - Extra, Height - HandleHeight), Shape), Math.Min(room.Height - HandleHeight, (room.Width - Extra) / Shape)));
         Remember();
     }
 
@@ -193,16 +196,29 @@ public partial class MainWindow : Window
 
     void Remember()
     {
-        if (Shape > 1) _wideLength = Width - Extra; else _tallLength = Height;
-        _settled = new(Width - Extra, Height);
+        if (Shape > 1) _wideLength = Width - Extra; else _tallLength = Height - HandleHeight;
+        _settled = new(Width - Extra, Height - HandleHeight);
     }
 
+    /// <param name="height">Of the phone alone, without the handle above it.</param>
     void Take(double height)
     {
-        if (Shape < 1) height = Math.Max(MinHeight, height);
-        (Width, Height) = (Extra + height * Shape, Math.Max(MinHeight, height));
-        _settled = new(Width - Extra, Height);
+        if (Shape < 1) height = Math.Max(MinHeight - HandleHeight, height);
+        (Width, Height) = (Extra + height * Shape, Math.Max(MinHeight, height + HandleHeight));
+        _settled = new(Width - Extra, Height - HandleHeight);
         KeepOnScreen();
+    }
+
+    /// <summary>The two buttons on the handle, for everyone who does not find or like the edges.</summary>
+    void OnResize(object? sender, RoutedEventArgs e)
+    {
+        if (WindowState != WindowState.Normal) return;
+        var room = Room() / 0.94;
+        var larger = (string)((Button)sender!).Tag! == "1";
+        var height = (Width - Extra) / Shape * (larger ? 1.12 : 1 / 1.12);
+        // On its side the phone may become quite small, but not smaller than the handle.
+        Take(Math.Max(MinWidth / Math.Max(1, Shape), Math.Min(height, Math.Min(room.Height - HandleHeight, (room.Width - Extra) / Shape))));
+        Remember();
     }
 
     /// <summary>While the person still pulls the edge, the window must not move on its own.</summary>
@@ -384,7 +400,7 @@ public partial class MainWindow : Window
         WindowEdge.West or WindowEdge.East => Horizontal, WindowEdge.North or WindowEdge.South => Vertical, _ => Cursor.Default,
     };
     static readonly Cursor Diagonal1 = new(StandardCursorType.TopLeftCorner), Diagonal2 = new(StandardCursorType.TopRightCorner),
-        Horizontal = new(StandardCursorType.SizeWestEast), Vertical = new(StandardCursorType.SizeNorthSouth);
+        Move = new(StandardCursorType.SizeAll), Horizontal = new(StandardCursorType.SizeWestEast), Vertical = new(StandardCursorType.SizeNorthSouth);
 
     void OnEdgePressed(object? sender, PointerPressedEventArgs e)
     {

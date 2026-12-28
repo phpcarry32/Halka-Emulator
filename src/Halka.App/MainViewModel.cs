@@ -78,6 +78,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsSetup), nameof(IsOff), nameof(IsBusy), nameof(IsRunning), nameof(IsLive), nameof(StatusText), nameof(StatusBrush), nameof(ShowPlaceholder))]
+    [NotifyPropertyChangedFor(nameof(CanSetDns))]
     private Phase _phase;
 
     public bool IsSetup => Phase == Phase.Setup;
@@ -166,6 +167,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         Panel = Panel == name ? "" : name;
         if (DevicesOpen) _ = Try(LoadImagesAsync);
+        if (SimOpen) _ = Try(RefreshDnsAsync);
     }
 
     // ---- setup ----
@@ -422,13 +424,30 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _dnsStatus = "";
     public bool DnsIsOwn => Dns?.Value == "";
 
-    void ReadDns()
+    void ReadDns() => ShowDns(Config.Dns ?? DnsControl.Off);
+    void ShowDns(string now)
     {
-        var now = Config.Dns ?? DnsControl.Off;
         Dns = DnsChoices.FirstOrDefault(c => c.Value == now) ?? DnsChoices[^1];
         DnsText = DnsIsOwn ? now : "";
         DnsStatus = L["dnsNote"];
     }
+
+    /// <summary>It may have been changed from the terminal or inside Android since the panel was open last.</summary>
+    async Task RefreshDnsAsync()
+    {
+        if (ApplyDnsCommand.IsRunning) return;
+        var now = await Task.Run(() => new DnsControl(_host).GetAsync());
+        if (ApplyDnsCommand.IsRunning) return;
+        ShowDns(now);
+    }
+
+    // What was said about the last choice is not true for another one.
+    partial void OnDnsChanged(Choice? value) { if (!ApplyDnsCommand.IsRunning) DnsStatus = L["dnsNote"]; }
+    partial void OnDnsTextChanged(string value) { if (!ApplyDnsCommand.IsRunning) DnsStatus = L["dnsNote"]; }
+    partial void OnPhaseChanged(Phase value) { if (!ApplyDnsCommand.IsRunning) DnsStatus = L["dnsNote"]; }
+
+    /// <summary>While Android starts or stops it cannot take a change, and what is saved would be in doubt.</summary>
+    public bool CanSetDns => Phase is Phase.Off or Phase.Running or Phase.Setup;
 
     [RelayCommand] Task ApplyDns() => Try(async () =>
     {
@@ -441,7 +460,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             ReadDns();
             DnsStatus = L[now ? "dnsOn" : "dnsLater"];
         }
-        catch (HalkaException e) { DnsStatus = e.Message; throw; }
+        catch (HalkaException e) { DnsStatus = e.Message; } // said right below the button, so not once more over the phone
     });
 
     [ObservableProperty] private string _proxyText = "";
@@ -597,7 +616,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     [RelayCommand] Task Rotate() => Try(() => _host.ShellAsync(DeviceCommands.Rotate(Rotation % 2 == 0 ? "landscape" : "portrait")));
     // Volume is pressed several times in a row, so one press does not wait for the last.
-    [RelayCommand(AllowConcurrentExecutions = true)] Task PressKey(string key) => Try(() => _host.ShellAsync(DeviceCommands.Key(key)));
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    Task PressKey(string key) => Try(async () =>
+    {
+        // One after the other: up and down must not overtake each other.
+        await _keyTurn.WaitAsync();
+        try { await _host.ShellAsync(DeviceCommands.Key(key)); }
+        finally { _keyTurn.Release(); }
+    });
+    readonly SemaphoreSlim _keyTurn = new(1);
 
     [RelayCommand]
     Task Fingerprint() => Try(async () =>
