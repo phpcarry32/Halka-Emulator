@@ -262,13 +262,13 @@
                   <TextBlock Grid.Row="2" Text="{Binding L[network]}" VerticalAlignment="Center" />
                   <Grid Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" ColumnSpacing="6">
                     <ComboBox ItemsSource="{Binding Networks}" SelectedItem="{Binding Network}" AutomationProperties.Name="{Binding L[network]}" />
-                    <Button Grid.Column="1" Classes="act quiet" Content="{Binding L[apply]}" Command="{Binding ApplyRadioCommand}" />
+                    <Button Grid.Column="1" Classes="act quiet" Content="{Binding L[apply]}" Command="{Binding ApplyRadioCommand}" ToolTip.Tip="{Binding L[applyRadio]}" AutomationProperties.Name="{Binding L[applyRadio]}" />
                   </Grid>
                 </Grid>
                 <Grid ColumnDefinitions="60,*,Auto" IsEnabled="{Binding IsRunning}">
                   <TextBlock Text="{Binding L[location]}" VerticalAlignment="Center" />
                   <TextBox Grid.Column="1" Text="{Binding Location}" AutomationProperties.Name="{Binding L[location]}" Margin="0,0,6,0" />
-                  <Button Grid.Column="2" Classes="act quiet" Content="{Binding L[apply]}" Command="{Binding ApplyLocationCommand}" />
+                  <Button Grid.Column="2" Classes="act quiet" Content="{Binding L[apply]}" Command="{Binding ApplyLocationCommand}" AutomationProperties.Name="{Binding L[applyLocation]}" />
                 </Grid>
                 <Border Classes="part" />
                 <Grid ColumnDefinitions="60,*">
@@ -311,16 +311,16 @@
                         </Button>
                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                           <StackPanel Orientation="Horizontal" Spacing="7">
-                            <TextBlock Text="{Binding Name}" FontWeight="Medium" MaxWidth="120" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                            <TextBlock Text="{Binding Name}" FontWeight="Medium" MaxWidth="146" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
                             <Ellipse Width="7" Height="7" Fill="{StaticResource Live}" IsVisible="{Binding Running}" VerticalAlignment="Center" />
                           </StackPanel>
                           <TextBlock Classes="note" Text="{Binding Kind}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
-                        <Button Grid.Column="2" Classes="paper" IsEnabled="{Binding Stopped}" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).CloneDeviceCommand}" CommandParameter="{Binding}" ToolTip.Tip="{Binding CloneTip}" AutomationProperties.Name="{Binding CloneTip}">
+                        <Button Grid.Column="2" Classes="paper" IsEnabled="{Binding Stopped}" IsVisible="{Binding !Confirming}" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).CloneDeviceCommand}" CommandParameter="{Binding}" ToolTip.Tip="{Binding CloneTip}" AutomationProperties.Name="{Binding CloneTip}">
                           <Path Classes="icon" Width="16" Height="16" Data="{StaticResource Icon.copy}" />
                         </Button>
                         <Panel Grid.Column="3">
-                          <Button Classes="paper" IsEnabled="{Binding CanDelete}" IsVisible="{Binding !Confirming}" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).DeleteDeviceCommand}" CommandParameter="{Binding}" ToolTip.Tip="{Binding DeleteTip}" AutomationProperties.Name="{Binding DeleteTip}">
+                          <Button Classes="paper edge" IsEnabled="{Binding CanDelete}" IsVisible="{Binding !Confirming}" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).DeleteDeviceCommand}" CommandParameter="{Binding}" ToolTip.Tip="{Binding DeleteTip}" AutomationProperties.Name="{Binding DeleteTip}">
                             <Path Classes="icon" Width="15" Height="15" Data="{StaticResource Icon.trash-2}" />
                           </Button>
                           <Button Classes="act danger" IsVisible="{Binding Confirming}" Content="{Binding $parent[Window].((local:MainViewModel)DataContext).L[delete]}" ToolTip.Tip="{Binding $parent[Window].((local:MainViewModel)DataContext).L[confirmDelete]}" AutomationProperties.Name="{Binding DeleteTip}" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).DeleteDeviceCommand}" CommandParameter="{Binding}" />
@@ -354,7 +354,7 @@
               <StackPanel Spacing="8" IsVisible="{Binding ToolsOpen}">
                 <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="6">
                   <Button Grid.Column="0" Classes="tile" AutomationProperties.Name="{Binding RecordLabel}" Command="{Binding RecordScreenCommand}" IsEnabled="{Binding IsRunning}">
-                    <StackPanel Spacing="2"><Path Classes="icon" Width="16" Height="16" Data="{StaticResource Icon.video}" /><TextBlock Text="{Binding RecordLabel}" TextAlignment="Center" /></StackPanel>
+                    <StackPanel Spacing="2"><Path Classes="icon" Width="16" Height="10.7" Margin="0,2.6,0,2.7" Data="{StaticResource Icon.video}" /><TextBlock Text="{Binding RecordLabel}" TextAlignment="Center" /></StackPanel>
                   </Button>
                   <Button Grid.Column="1" Classes="tile" AutomationProperties.Name="{Binding L[rotate]}" Command="{Binding RotateCommand}" IsEnabled="{Binding IsRunning}">
                     <StackPanel Spacing="2"><Path Classes="icon" Width="16" Height="16" Data="{StaticResource Icon.rotate-cw}" /><TextBlock Text="{Binding L[rotate]}" TextAlignment="Center" /></StackPanel>
@@ -377,9 +377,9 @@
                   <StackPanel Spacing="8" IsVisible="{Binding HasMacros}">
                     <ComboBox ItemsSource="{Binding MacroNames}" SelectedItem="{Binding Macro}" AutomationProperties.Name="{Binding L[macros]}" />
                     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-                      <NumericUpDown Value="{Binding MacroTimes}" Minimum="1" Maximum="100000" FormatString="0" CornerRadius="8" ToolTip.Tip="{Binding L[times]}" AutomationProperties.Name="{Binding L[times]}" />
+                      <NumericUpDown Value="{Binding MacroTimes}" Minimum="1" Maximum="100000" FormatString="0" ToolTip.Tip="{Binding L[times]}" AutomationProperties.Name="{Binding L[times]}" />
                       <Button Grid.Column="1" Classes="act quiet" Content="{Binding MacroPlayLabel}" Command="{Binding PlayMacroCommand}" />
-                      <Button Grid.Column="2" Classes="paper" Command="{Binding DeleteMacroCommand}" ToolTip.Tip="{Binding L[delete]}" AutomationProperties.Name="{Binding L[delete]}">
+                      <Button Grid.Column="2" Classes="paper edge" Command="{Binding DeleteMacroCommand}" ToolTip.Tip="{Binding L[delete]}" AutomationProperties.Name="{Binding L[delete]}">
                         <Path Classes="icon" Width="15" Height="15" Data="{StaticResource Icon.trash-2}" />
                       </Button>
                     </Grid>
@@ -397,7 +397,7 @@
                         <Grid ColumnDefinitions="60,*,Auto">
                           <TextBlock Text="{Binding Key}" FontWeight="Medium" VerticalAlignment="Center" />
                           <TextBlock Grid.Column="1" Classes="note" Text="{Binding Spot}" VerticalAlignment="Center" />
-                          <Button Grid.Column="2" Classes="paper" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).RemoveKeyCommand}" CommandParameter="{Binding}" ToolTip.Tip="{Binding RemoveTip}" AutomationProperties.Name="{Binding RemoveTip}">
+                          <Button Grid.Column="2" Classes="paper edge" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).RemoveKeyCommand}" CommandParameter="{Binding}" ToolTip.Tip="{Binding RemoveTip}" AutomationProperties.Name="{Binding RemoveTip}">
                             <Path Classes="icon" Width="10" Height="10" Data="{StaticResource Icon.x}" />
                           </Button>
                         </Grid>

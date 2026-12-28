@@ -515,6 +515,62 @@ public class UiTests
         Assert.Single(vm.MacroNames);
     });
 
+    [Theory, InlineData(Phase.Off), InlineData(Phase.Running)]
+    public Task Panels_fit_the_usual_window_without_scrolling(Phase phase) => Render("", (vm, w) =>
+    {
+        vm.Phase = phase;
+        vm.SetImages([Play, Older]);
+        vm.Gpu = vm.Gpus.First(g => g.Value == "swiftshader_indirect");
+        vm.Dns = vm.DnsChoices[^1];
+        vm.ProxyStatus = "The proxy residential.proxy.example.com:10000 did not answer: " + string.Join(' ', Enumerable.Repeat("The connection was refused.", 3));
+        vm.MacroNames.Add("macro 2026-12-28 10-00-00");
+        foreach (var k in "WASD") vm.KeyRows.Add(new(k.ToString(), ""));
+        foreach (var panel in new[] { "devices", "sim", "tools", "settings" })
+        {
+            vm.TogglePanelCommand.Execute(panel);
+            Dispatcher.UIThread.RunJobs();
+            var scroll = Shown<TextBlock>(w).First(t => t.Text == vm.PanelTitle).FindAncestorOfType<ScrollViewer>()!;
+            Assert.True(scroll.Extent.Height <= scroll.Viewport.Height, $"{panel}: {scroll.Extent.Height} in {scroll.Viewport.Height}");
+            Assert.True(scroll.Extent.Width <= scroll.Viewport.Width, $"{panel}: {scroll.Extent.Width} in {scroll.Viewport.Width}");
+        }
+    }, prepare: d => { d.Clone("halka"); d.Clone("halka"); d.Create("office", "android-34;default;x86_64"); });
+
+    [Fact]
+    public Task Every_choice_can_be_read_in_its_closed_box() => Render("", (vm, w) =>
+    {
+        vm.Phase = Phase.Running;
+        foreach (var panel in new[] { "sim", "settings" })
+        {
+            vm.TogglePanelCommand.Execute(panel);
+            Dispatcher.UIThread.RunJobs();
+            foreach (var box in Shown<ComboBox>(w).ToList())
+                for (var i = 0; i < box.ItemCount; i++)
+                {
+                    box.SelectedIndex = i;
+                    Dispatcher.UIThread.RunJobs();
+                    var place = box.GetVisualDescendants().OfType<Avalonia.Controls.Presenters.ContentPresenter>().First(p => p.IsEffectivelyVisible && p.Child is TextBlock);
+                    using var full = new Avalonia.Media.TextFormatting.TextLayout(((TextBlock)place.Child!).Text, new(box.FontFamily), box.FontSize, null);
+                    Assert.True(full.Width <= place.Bounds.Width - place.Padding.Left - place.Padding.Right + 0.5, $"{box.SelectedItem}: {full.Width} in {place.Bounds.Width}, {place.Padding}");
+                }
+        }
+    });
+
+    [Fact]
+    public Task A_recorded_macro_is_chosen_in_the_list() => Render("macro", (vm, w) =>
+    {
+        vm.Phase = Phase.Running;
+        vm.TogglePanelCommand.Execute("tools");
+        for (var i = 0; i < 2; i++)
+        {
+            vm.RecordMacroCommand.Execute(null);
+            vm.Input(new() { X = 0.5, Y = 0.5, Down = true });
+            vm.RecordMacroCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.NotNull(vm.Macro);
+            Assert.Equal(vm.Macro, Shown<ComboBox>(w).Single().SelectedItem);
+        }
+    });
+
     [Fact]
     public Task Landscape_reshapes_the_window() => Render("landscape", (vm, w) =>
     {

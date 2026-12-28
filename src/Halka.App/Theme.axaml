@@ -10,6 +10,7 @@
     <!-- Small and light, so that a panel fits beside the phone without scrolling. -->
     <x:Double x:Key="ControlContentThemeFontSize">12.5</x:Double>
     <x:Double x:Key="TextControlThemeMinHeight">30</x:Double>
+    <x:Double x:Key="TextControlPlaceholderOpacity">0.6</x:Double>
     <x:Double x:Key="ComboBoxMinHeight">30</x:Double>
     <GridLength x:Key="SliderPreContentMargin">3</GridLength>
     <GridLength x:Key="SliderPostContentMargin">3</GridLength>
@@ -205,6 +206,11 @@
     <Setter Property="Background" Value="Transparent" />
   </Style>
 
+  <!-- At the right end of a row the icon, not its empty button, stands on the edge. -->
+  <Style Selector="Button.paper.edge">
+    <Setter Property="Margin" Value="0,0,-6,0" />
+  </Style>
+
   <Style Selector="TextBlock.h">
     <Setter Property="FontWeight" Value="Medium" />
     <Setter Property="FontSize" Value="13" />
@@ -217,16 +223,18 @@
     <Setter Property="TextWrapping" Value="Wrap" />
   </Style>
   <Style Selector="TextBox">
-    <!-- The theme draws it half see-through; from black that is still a readable grey. -->
+    <!-- Drawn see-through (TextControlPlaceholderOpacity); from black that is a grey one can read. -->
     <Setter Property="PlaceholderForeground" Value="Black" />
     <Setter Property="CornerRadius" Value="10" />
-    <Setter Property="Padding" Value="10,4" />
+    <Setter Property="Padding" Value="10,3" />
     <Setter Property="BorderBrush" Value="{StaticResource Line}" />
     <Setter Property="Background" Value="White" />
     <Setter Property="MinHeight" Value="30" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
   <Style Selector="NumericUpDown">
+    <Setter Property="Padding" Value="10,3" />
+    <Setter Property="CornerRadius" Value="10" />
     <Setter Property="BorderBrush" Value="{StaticResource Line}" />
   </Style>
   <Style Selector="ComboBox">
@@ -241,12 +249,10 @@
     <Setter Property="Padding" Value="10,4" />
   </Style>
   <Style Selector="CheckBox">
-    <Setter Property="MinHeight" Value="26" />
+    <!-- The theme fixes the row at 32; this makes it take 26. -->
+    <Setter Property="Margin" Value="0,-3" />
     <Setter Property="Padding" Value="8,0,0,0" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
-  </Style>
-  <Style Selector="CheckBox /template/ Grid Grid">
-    <Setter Property="Height" Value="26" />
   </Style>
   <!-- A thin line keeps the parts of a panel apart; empty space would need more room. -->
   <Style Selector="Border.part">

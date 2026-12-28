@@ -727,6 +727,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     void RefreshMacros()
     {
         var keep = Macro;
+        // Said even when the choice stays the same: the list on screen forgets it when it is filled anew.
+        Macro = null;
         MacroNames.Clear();
         foreach (var m in _fleet.Macros.List()) MacroNames.Add(m);
         Macro = keep is not null && MacroNames.Contains(keep) ? keep : MacroNames.FirstOrDefault();

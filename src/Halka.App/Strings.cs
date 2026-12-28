@@ -45,7 +45,7 @@ public sealed class Strings
         ["dns"] = "DNS", ["dnsAuto"] = "Automatic", ["dnsOwn"] = "Own server", ["dnsHint"] = "abc123.d.adguard-dns.com", ["dnsUse"] = "Use this DNS", ["use"] = "Use",
         ["dnsTrying"] = "Trying the server", ["dnsOn"] = "In use now.", ["dnsLater"] = "Used when this device starts.",
         ["dnsNote"] = "Looks up web addresses. Pages opened through a proxy are looked up by the proxy.",
-        ["apply"] = "Apply", ["locationHelp"] = "Write the location as two numbers, for example 23.8103, 90.4125", ["dismiss"] = "Dismiss",
+        ["apply"] = "Apply", ["applyRadio"] = "Apply signal, battery and network", ["applyLocation"] = "Apply location", ["locationHelp"] = "Write the location as two numbers, for example 23.8103, 90.4125", ["dismiss"] = "Dismiss",
         ["net.full"] = "Full speed", ["net.5g"] = "5G", ["net.4g"] = "4G", ["net.3g"] = "3G", ["net.edge"] = "EDGE", ["net.2g"] = "2G", ["net.off"] = "No connection",
         ["ram"] = "Memory", ["cores"] = "Processor cores", ["gpuSlow"] = "Slow: the processor draws everything. Choose the GPU, or Chrome fix if Chrome stays black.", ["gpu"] = "Graphics", ["watchdog"] = "Restart by itself if it hangs",
         ["quickboot"] = "Quick start (snapshot)", ["nextStart"] = "Takes effect the next time you start.",

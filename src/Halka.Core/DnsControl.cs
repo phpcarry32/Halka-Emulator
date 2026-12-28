@@ -16,11 +16,11 @@ public sealed partial class DnsControl(EmulatorHost host)
 
     public static readonly DnsChoice[] Known =
     [
-        new("adguard", "AdGuard (blocks ads)", "dns.adguard-dns.com", "94.140.14.14", "94.140.15.15"),
-        new("adguard-family", "AdGuard Family (also adult sites)", "family.adguard-dns.com", "94.140.14.15", "94.140.15.16"),
+        new("adguard", "AdGuard (no ads)", "dns.adguard-dns.com", "94.140.14.14", "94.140.15.15"),
+        new("adguard-family", "AdGuard (no adult sites)", "family.adguard-dns.com", "94.140.14.15", "94.140.15.16"),
         new("cloudflare", "Cloudflare", "one.one.one.one", "1.1.1.1", "1.0.0.1"),
         new("google", "Google", "dns.google", "8.8.8.8", "8.8.4.4"),
-        new("quad9", "Quad9 (blocks harmful sites)", "dns.quad9.net", "9.9.9.9", "149.112.112.112"),
+        new("quad9", "Quad9 (no harmful sites)", "dns.quad9.net", "9.9.9.9", "149.112.112.112"),
     ];
 
     [GeneratedRegex(@"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$")] private static partial Regex HostName();
