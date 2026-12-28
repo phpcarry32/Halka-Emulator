@@ -624,6 +624,35 @@ public class CliTests
     }
 
     [Fact]
+    public async Task Stop_before_the_first_start_is_fine()
+    {
+        using var h = new TempHome();
+        Assert.Equal(0, (await Run(h, "stop")).Item1);
+    }
+
+    [Fact]
+    public async Task Delete_checks_every_name_first()
+    {
+        using var h = new TempHome();
+        await Run(h, "new", "work");
+        await Assert.ThrowsAsync<HalkaException>(() => Run(h, "delete", "work", "wrok"));
+        Assert.Contains("work", (await Run(h, "devices")).Item2);
+    }
+
+    [Fact]
+    public async Task Damaged_settings_hide_no_device_and_leave_no_half_clone()
+    {
+        using var h = new TempHome();
+        await Run(h, "new", "bad"); await Run(h, "new", "good");
+        var bad = h.Paths.For("bad");
+        File.WriteAllText(bad.ConfigFile, "{");
+        Directory.CreateDirectory(bad.AvdDir);
+        Assert.Contains("good", (await Run(h, "devices")).Item2);
+        await Assert.ThrowsAsync<HalkaException>(() => Run(h, "clone", "bad", "copy"));
+        Assert.False(Directory.Exists(h.Paths.For("copy").AvdDir));
+    }
+
+    [Fact]
     public async Task Help_config_and_status()
     {
         using var h = new TempHome();
@@ -637,6 +666,9 @@ public class CliTests
 
     [Theory]
     [InlineData("sms", "123")] [InlineData("gps", "x", "y")] [InlineData("battery")] [InlineData("nonsense")] [InlineData("start", "--fast")]
+    [InlineData("stop", "--al")] [InlineData("status", "x")] [InlineData("update", "x")] [InlineData("config", "ram", "3072", "x")] [InlineData("proxy", "--keep-timezone")]
+    [InlineData("fingerprint", "11")] [InlineData("route", "")] [InlineData("pull", "x", "")] [InlineData("gps", "2,5", "1,5")] [InlineData("new", "all")] [InlineData("new", "con")]
+    [InlineData("-d", "all", "screenshot", "a.png")] [InlineData("images", "--type", "light")] [InlineData("start", "--all", "--watch")]
     public async Task Bad_usage_is_a_clear_error(params string[] args)
     {
         using var h = new TempHome();

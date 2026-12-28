@@ -59,9 +59,13 @@ public sealed partial class DeviceManager(HalkaPaths paths)
     }
     [GeneratedRegex("-[0-9]+$")] private static partial Regex TrailingNumber();
 
+    [GeneratedRegex("^(all|con|prn|aux|nul|com[0-9]|lpt[0-9])$")] private static partial Regex Reserved();
+
     HalkaPaths Fresh(string? name, string from)
     {
         name = CheckName(name ?? NextName(from));
+        // "-d all" means every device, and Windows keeps the others for itself.
+        if (Reserved().IsMatch(name)) throw new HalkaException($"A device cannot be called '{name}'. Choose another name.");
         var p = paths.For(name);
         if (Exists(name) || Directory.Exists(p.AvdDir)) throw new HalkaException($"A device called '{name}' already exists.");
         return p;
@@ -88,6 +92,8 @@ public sealed partial class DeviceManager(HalkaPaths paths)
         if (Directory.Exists(Path.Combine(src.AvdDir, "snapshots", "default_boot")) && !File.Exists(src.WrittenFile))
             throw new HalkaException($"The newest files of '{src.Device}' are not on the disk yet. Start it once, stop it, then clone it.");
         var dst = Fresh(name, src.Device);
+        // Read before anything is copied: damaged settings must not leave half a device behind.
+        var config = HalkaConfig.Load(src);
         if (Directory.Exists(src.AvdDir))
         {
             var staging = dst.AvdDir + ".new";
@@ -114,7 +120,7 @@ public sealed partial class DeviceManager(HalkaPaths paths)
             }
             catch { if (Directory.Exists(staging)) Directory.Delete(staging, true); throw; }
         }
-        HalkaConfig.Load(src).Save(dst);
+        config.Save(dst);
         return dst.Device;
     }
 

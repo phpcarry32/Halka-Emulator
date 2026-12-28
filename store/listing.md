@@ -33,13 +33,14 @@ Halka Emulator runs Android on your Windows PC in a clean window without borders
 
 Halka is free, open source, and shows no ads.
 
-Choose the Android version you want, from Android 5 to the newest. Google Play is available from Android 9. You do not need Android Studio.
+Choose the Android version you want, from Android 5 to the newest. Google Play is available for most versions from Android 9. You do not need Android Studio.
 
 Made for people who test apps, and for everyone who wants a phone on the PC:
 • Run several phones at once, and clone one with all its apps
 • Install APK files by dropping them on the phone
 • Receive test SMS and calls on a simulated SIM, and choose 5G, 4G, 3G or slower
 • Give each phone its own proxy, with a matching time zone
+• Choose the DNS of each phone, for example one that blocks many ads (Android 9 or newer)
 • Put keyboard keys on the screen, and record and replay macros
 • Take screenshots and videos with one button
 • Control your phones from the terminal with the "halka" command

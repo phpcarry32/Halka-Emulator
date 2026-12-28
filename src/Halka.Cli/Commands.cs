@@ -15,7 +15,8 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
         halka setup                         Download Android 17 with Google Play (once)
         halka setup --android 14            ... or any other version Google offers
                                               --type play|google|light
-        halka images                        List all Android versions you can choose
+        halka images [all]                  List the Android versions you can choose
+                                              all       betas and special builds too
         halka images install <version>      Download one more version
         halka images remove <id>            Free the space again
         halka doctor                        Check that this PC is ready
@@ -25,14 +26,17 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
                                               --all     start every device
         halka stop [--all]                  Save the state and turn it off
         halka status                        Show whether it runs and how much memory it uses
+                                            (exit code 0 while it runs, otherwise 3)
 
         Many devices
         halka devices                       List all devices
         halka new [name]                    Create an empty device
-                                              --android 16   with that Android version
+                                              --android 16             with that Android version
+                                              --type play|google|light
         halka clone <device> [name]         Copy a device with its apps and data
         halka clone <device> --count 10     Make many copies at once
-        halka reset|delete <device>
+        halka reset <device>                Erase its apps and data
+        halka delete <device> ...           Remove devices for good
         halka -d <device> <command>         Use any command below on that device
         halka -d all <command>              Use it on every running device
 
@@ -66,7 +70,7 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
         halka font <0.5-2>
         halka volume <0-100>
         halka timezone <Asia/Dhaka>
-        halka fingerprint                   Touch the test fingerprint sensor
+        halka fingerprint [1-10]            Touch the test fingerprint sensor
         halka picture-test                  Check how pictures travel from Android to the window
         halka snapshot <list|save|load|delete> [name]
         halka setting <list|get|set|reset> <system|secure|global> [name] [value]
@@ -76,6 +80,7 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
         halka swipe <x1> <y1> <x2> <y2> [ms]
         halka type <text>
         halka macro <list|play|delete> [name] [times]
+                                            Macros are recorded in the Halka window
         halka keymap [set <key> <x> <y> | remove <key>]
         halka key <back|home|recents|power|volume-up|...>
 
@@ -119,17 +124,33 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
     static HalkaException Usage(string text) => new("Usage: halka " + text);
 
     static double Num(string s, string usage) =>
-        double.TryParse(s.TrimEnd(','), CultureInfo.InvariantCulture, out var d) ? d : throw Usage(usage);
+        double.TryParse(s.TrimEnd(','), NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : throw Usage(usage);
 
     static int Whole(string s, string usage) => int.TryParse(s, out var n) ? n : throw Usage(usage);
+
+    /// <summary>How to call this device in the terminal, so that the advice does not start another one.</summary>
+    string Me => paths.Device == HalkaPaths.DefaultDevice ? "halka" : $"halka -d {paths.Device}";
+
+    /// <summary>What to tell the person, or null when it is a fault in Halka itself.</summary>
+    public static string? Explain(Exception e) => e switch
+    {
+        Grpc.Core.RpcException => "The emulator stopped answering. Try: halka status",
+        InvalidDataException => "The file is damaged, or is not what its name says.",
+        HalkaException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception => e.Message,
+        _ => null,
+    };
 
     public async Task<int> RunAsync(string[] args, CancellationToken ct)
     {
         if (args.FirstOrDefault() is not ("-d" or "--device")) return await RunOneAsync(args, ct);
         if (args.Length < 3) throw Usage("-d <device|all> <command>");
-        if (args[1] != "all") { Use(args[1]); return await RunOneAsync(args[2..], ct); }
+        if (!args[1].Equals("all", StringComparison.OrdinalIgnoreCase)) { Use(args[1]); return await RunOneAsync(args[2..], ct); }
 
-        if (args[2] is not ("install" or "sms" or "call" or "hangup" or "network" or "signal" or "gps" or "battery" or "screenshot" or "stop" or "status"
+        var command = args[2].ToLowerInvariant();
+        if (command == "start") throw new HalkaException("To start every device use: halka start --all");
+        if (command == "screenshot" && args.Length > 3) throw new HalkaException("Leave out the file name: every device would write to the same file.");
+        if (command == "macro" && args.ElementAtOrDefault(3) != "play") throw new HalkaException("Macros belong to all devices already. Leave out: -d all");
+        if (command is not ("install" or "sms" or "call" or "hangup" or "network" or "signal" or "gps" or "battery" or "screenshot" or "stop" or "status"
             or "open" or "close" or "clear" or "uninstall" or "url" or "wifi" or "data" or "bluetooth" or "airplane" or "dark" or "brightness" or "font"
             or "rotate" or "key" or "type" or "tap" or "swipe" or "setting" or "volume" or "proxy" or "dns" or "timezone" or "macro" or "apps" or "push" or "snapshot" or "fingerprint"))
             throw new HalkaException($"'{args[2]}' cannot be used with all devices at once.");
@@ -142,7 +163,7 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
             Use(d);
             // One failing device must not stop the others.
             try { worst = Math.Max(worst, await RunOneAsync(args[2..], ct)); }
-            catch (HalkaException e) { output.WriteLine("Error: " + e.Message); worst = 1; }
+            catch (Exception e) when (Explain(e) is { } why) { output.WriteLine("Error: " + why); worst = Math.Max(worst, 1); }
         }
         return worst;
     }
@@ -151,8 +172,10 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
     {
         var command = args.Length == 0 ? "help" : args[0].ToLowerInvariant();
         var a = args.Skip(1).ToArray();
+        if (command is "install" or "push" or "pull" or "screenshot" or "record" or "route" && a.Any(string.IsNullOrWhiteSpace)) throw new HalkaException("A file name is empty.");
         switch (command)
         {
+            case "version" or "devices" or "doctor" or "status" or "logs" or "picture-test" when a.Length > 0: throw Usage(command);
             case "help" or "-h" or "--help": output.WriteLine(Help); return 0;
             case "version" or "-v" or "--version":
                 output.WriteLine("halka " + Assembly.GetExecutingAssembly().GetName().Version!.ToString(3)); output.WriteLine(Credit.Text); return 0;
@@ -168,7 +191,10 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
                 return 0;
             case "clone": return Clone(a, ct);
             case "delete":
-                foreach (var d in a.Length > 0 ? a : throw Usage("delete <device> ...")) { _devices.Delete(d); output.WriteLine($"Deleted '{d}'."); }
+                if (a.Length == 0) throw Usage("delete <device> ...");
+                // A mistyped name must not leave the job half done.
+                foreach (var d in a) _devices.Need(d);
+                foreach (var d in a) { _devices.Delete(d); output.WriteLine($"Deleted '{d}'."); }
                 return 0;
             case "reset":
                 _devices.Reset(a.Length == 1 ? a[0] : throw Usage("reset <device>")); output.WriteLine("Apps and data were erased."); return 0;
@@ -178,16 +204,20 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
                 if (!File.Exists(app)) throw new HalkaException("Only an installed Halka can update itself.");
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(app, "--update") { UseShellExecute = true });
                 output.WriteLine("Halka updates itself in the background. Check with: halka version"); return 0;
+            case "update" when a.Length > 0: throw Usage("update [app]");
             case "update": return await UpdateAsync(ct);
             case "doctor": return await DoctorAsync(ct);
             case "start": return await StartAsync(a, ct);
             case "stop":
-                if (a.Contains("--all"))
+                if (a.Length > 0 && a is not ["--all"]) throw Usage("stop [--all]");
+                if (a.Length > 0)
                 {
                     await Task.WhenAll(Running().Select(d => new EmulatorHost(home.For(d)).StopAsync(ct)));
                     output.WriteLine("All devices are stopped."); return 0;
                 }
-                await _host.StopAsync(ct); output.WriteLine("Stopped."); return 0;
+                // Nothing to stop, and before the first start not even a folder to look in.
+                if (!_host.WasStopped) await _host.StopAsync(ct);
+                output.WriteLine("Stopped."); return 0;
             case "status": return await StatusAsync(ct);
             case "install":
                 if (a.Length == 0) throw Usage("install <file.apk> ...");
@@ -217,12 +247,14 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
                 if (a.Length is 0 or > 2 || (a.Length == 2 && a[1] is not ("charging" or "unplugged"))) throw Usage(bat);
                 return await Send(ct, ConsoleCommands.Battery(Whole(a[0].TrimEnd('%'), bat), a.Length == 2 ? a[1] == "charging" : null));
             case "screenshot":
+                if (a.Length > 1) throw Usage("screenshot [file.png]");
                 output.WriteLine("Saved: " + await _host.ScreenshotAsync(a.FirstOrDefault(), ct)); return 0;
             case "record":
                 const string rec = "record <seconds> [file.mp4]";
                 if (a.Length is 0 or > 2) throw Usage(rec);
+                var seconds = Whole(a[0], rec);
                 output.WriteLine("Recording ...");
-                output.WriteLine("Saved: " + await _host.RecordAsync(Whole(a[0], rec), a.ElementAtOrDefault(1), ct)); return 0;
+                output.WriteLine("Saved: " + await _host.RecordAsync(seconds, a.ElementAtOrDefault(1), ct)); return 0;
             case "config": return Config(a);
             case "report":
                 output.WriteLine(ProblemReport.Link(Assembly.GetExecutingAssembly().GetName().Version!.ToString(3), HalkaConfig.Load(paths), string.Join(' ', a)));
@@ -232,6 +264,7 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
                 if (a.Length > 0) count.Allow(a is ["on"] || (a is ["off"] ? false : throw Usage("usage [on|off]")));
                 output.WriteLine(count.Allowed == true ? "on: the app window sends the Halka, system and Android versions once a day" : "off: nothing is sent");
                 return 0;
+            case "apps" when a.Length > 0 && a is not ["all"]: throw Usage("apps [all]");
             case "apps": return await Print(DeviceCommands.Apps(a.Contains("all")), ct, t => string.Join('\n', t.Split('\n').Select(l => l.Trim().Replace("package:", "")).Order()));
             case "open": return await Shell(DeviceCommands.Open(One(a, "open <app>")), ct);
             case "close": return await Shell(DeviceCommands.Close(One(a, "close <app>")), ct);
@@ -260,22 +293,24 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
                     output.WriteLine(await eye.TestAsync(shown.Width / 2, shown.Height / 2, ct));
                 return 0;
             case "snapshot":
-                if (a.Length is 0 or > 2) throw Usage("snapshot <list|save|load|delete> [name]");
+                if (a.Length is 0 or > 2 || (a[0] == "list" && a.Length > 1)) throw Usage("snapshot <list|save|load|delete> [name]");
                 output.WriteLine(await _host.SnapshotAsync(a[0], a.ElementAtOrDefault(1), ct) is { Length: > 0 } t ? t : "Done."); return 0;
             case "fingerprint":
-                var finger = a.Length == 0 ? 1 : Whole(a[0], "fingerprint [1-10]");
+                var finger = a.Length == 0 ? 1 : Whole(One(a, "fingerprint [1-10]"), "fingerprint [1-10]");
+                if (finger is < 1 or > 10) throw Usage("fingerprint [1-10]");
                 await _host.ConsoleAsync(ct, ConsoleCommands.Finger(finger, true)); await Task.Delay(300, ct);
                 return await Send(ct, ConsoleCommands.Finger(finger, false));
             case "route":
                 const string route = "route <file.gpx> [km/h]";
                 if (a.Length is 0 or > 2) throw Usage(route);
+                if (!File.Exists(a[0])) throw new HalkaException($"File not found: {a[0]}");
                 var points = GpsRoute.Read(await File.ReadAllTextAsync(a[0], ct), a.Length == 2 ? Num(a[1], route) : 40);
                 output.WriteLine($"Moving along the route for {TimeSpan.FromSeconds(points.Count):hh\\:mm\\:ss}. Press Ctrl+C to stop.");
                 foreach (var (lat, lon) in points) { await _host.ConsoleAsync(ct, ConsoleCommands.Gps(lat, lon)); await Task.Delay(1000, ct); }
                 return 0;
             case "macro": return await MacroAsync(a, ct);
             case "keymap": return KeyMapping(a);
-            case "logs": output.WriteLine(_host.LogTail(200)); return 0;
+            case "logs": output.WriteLine(_host.LogTail(200) is { Length: > 0 } log ? log : "The log is empty."); return 0;
             case "tap":
                 if (a.Length != 2) throw Usage("tap <x> <y>");
                 return await Shell(DeviceCommands.Tap(a[0], a[1]), ct);
@@ -330,6 +365,7 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
 
     int Config(string[] a)
     {
+        if (a.Length > 2) throw Usage("config [name] [value]");
         var c = HalkaConfig.Load(paths);
         if (a.Length == 0) { foreach (var k in HalkaConfig.Keys) output.WriteLine($"{k,-10} {c.Get(k)}"); return 0; }
         if (a.Length == 1) { output.WriteLine(c.Get(a[0])); return 0; }
@@ -353,7 +389,7 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
         const string usage = "proxy [<proxy>|off] [--keep-timezone] [--allow-webrtc]";
         var options = a.Where(x => x.StartsWith("--")).ToList();
         var rest = a.Except(options).ToList();
-        if (rest.Count > 1 || options.Except(["--keep-timezone", "--allow-webrtc"]).Any()) throw Usage(usage);
+        if (rest.Count > 1 || (rest.Count == 0 && options.Count > 0) || options.Except(["--keep-timezone", "--allow-webrtc"]).Any()) throw Usage(usage);
         var control = new ProxyControl(_host);
         if (rest.Count == 0)
         {
@@ -381,7 +417,8 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
         output.WriteLine($"Also at {SdkCatalog.TermsUrl}");
         output.Write("Do you accept the Android SDK license above? Type yes to accept: ");
         output.Flush();
-        if (!string.Equals(input.ReadLine()?.Trim(), "yes", StringComparison.OrdinalIgnoreCase))
+        // On its own thread, or Ctrl+C would not end the question on a Mac.
+        if (!string.Equals((await Task.Run(input.ReadLine, ct).WaitAsync(ct))?.Trim(), "yes", StringComparison.OrdinalIgnoreCase))
         {
             output.WriteLine("Not accepted. Nothing was downloaded.");
             return false;
@@ -419,10 +456,13 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
         var (rest, version, type) = Wish(a);
         if (rest.Length > 0) throw Usage(usage);
         var current = HalkaConfig.Load(paths).Image!;
-        if (version is null && type is null && paths.HasImage(current)) { output.WriteLine($"{AndroidImage.TitleOf(current)} is ready. Run: halka start"); return 0; }
+        if (version is null && type is null && paths.HasImage(current)) { output.WriteLine($"{AndroidImage.TitleOf(current)} is ready. Run: {Me} start"); return 0; }
         var image = await PickAsync(version ?? (type is null ? current : null), type, ct);
         _devices.SetImage(paths.Device, image.Id);
-        return await DownloadAsync(image, "Ready. Run: halka start", ct);
+        var code = await DownloadAsync(image, $"Ready. Run: {Me} start", ct);
+        // After a no the device stays as it was, or it could not start any more.
+        if (code != 0) _devices.SetImage(paths.Device, current);
+        return code;
     }
 
     async Task<int> DownloadAsync(AndroidImage image, string done, CancellationToken ct)
@@ -450,7 +490,7 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
         var sdk = new SdkManager(paths, http);
         switch (rest.FirstOrDefault())
         {
-            case null or "all" when rest.Length <= 1:
+            case null or "all" when rest.Length <= 1 && version is null && type is null:
                 var have = sdk.InstalledImages();
                 var images = await sdk.ImagesAsync(ct);
                 // Test builds, extension levels and 16 KB pages only clutter the list for most people.
@@ -460,7 +500,7 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
                     output.WriteLine($"{i.Title,-38}{i.Size,-10}{(have.Contains(i.Id) ? "installed" : ""),-11}{i.Id}");
                 if (rest.Length == 0) output.WriteLine("\nBetas and special builds too: halka images all");
                 return 0;
-            case "install" when rest.Length == 2 || (rest.Length == 1 && version is not null):
+            case "install" when rest.Length == (version is null ? 2 : 1):
                 var image = await PickAsync(version ?? rest[1], type, ct);
                 return await DownloadAsync(image, $"{image.Title} is installed. Use it with: halka new --android {AndroidImage.ApiOf(image.Id)} --type {AndroidImage.TypeOf(image.Id)}", ct);
             case "remove" when rest.Length == 2: sdk.RemoveImage(rest[1]); output.WriteLine("Removed."); return 0;
@@ -495,6 +535,7 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
     async Task<int> StartAsync(string[] a, CancellationToken ct)
     {
         if (a.FirstOrDefault(x => x is not ("--watch" or "--window" or "--all")) is { } bad) throw new HalkaException($"Unknown option {bad}");
+        if (a.Contains("--all") && a.Contains("--watch")) throw new HalkaException("--watch works for one device at a time: halka -d <device> start --watch");
         if (a.Contains("--all")) return await StartAllAsync(!a.Contains("--window"), ct);
         var config = HalkaConfig.Load(paths);
         var hidden = !a.Contains("--window");
@@ -553,7 +594,10 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
             var p = home.For(d);
             var h = new EmulatorHost(p);
             var r = h.Current();
-            output.WriteLine($"{d,-34}{AndroidImage.TitleOf(HalkaConfig.Load(p).Image!),-38}{(r is null ? "stopped" : "running"),-10}"
+            // One damaged file must not hide the other devices.
+            string kind;
+            try { kind = AndroidImage.TitleOf(HalkaConfig.Load(p).Image!); } catch (HalkaException) { kind = "settings damaged"; }
+            output.WriteLine($"{d,-34}{kind,-38}{(r is null ? "stopped" : "running"),-10}"
                 + $"{(r is null ? "-" : $"{h.MemoryBytes() / 1073741824.0:0.0} GB"),-10}{r?.Serial ?? "-"}");
         }
         return 0;
@@ -580,13 +624,15 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
         var macros = new Macros(home);
         switch (a.FirstOrDefault())
         {
-            case "list": foreach (var m in macros.List()) output.WriteLine(m); return 0;
+            case "list" when a.Length == 1: foreach (var m in macros.List()) output.WriteLine(m); return 0;
             case "delete" when a.Length == 2: macros.Delete(a[1]); output.WriteLine("Deleted."); return 0;
             case "play" when a.Length is 2 or 3:
+                var events = macros.Load(a[1]);
+                var times = a.Length == 3 ? Whole(a[2], usage) : 1;
                 var c = HalkaConfig.Load(paths);
                 var run = _host.Current() ?? throw new HalkaException("The emulator is not running. Run: halka start");
                 using (var screen = new ScreenClient(run.GrpcPort, Discovery.Token(paths, run.GrpcPort)))
-                    await Macros.PlayAsync(macros.Load(a[1]), a.Length == 3 ? Whole(a[2], usage) : 1, e => e.SendAsync(screen, c.Width, c.Height, ct), ct);
+                    await Macros.PlayAsync(events, times, e => e.SendAsync(screen, c.Width, c.Height, ct), ct);
                 output.WriteLine("Done.");
                 return 0;
             default: throw Usage(usage + "   Record macros in the Halka window.");

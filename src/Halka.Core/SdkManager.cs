@@ -18,7 +18,13 @@ public sealed class SdkManager(HalkaPaths paths, HttpClient http)
 
     async Task<T> Fetch<T>(string url, Func<string, T> parse, CancellationToken ct)
     {
-        try { return parse(await http.GetStringAsync(url, ct)); }
+        // The lists are small. Without a limit a connection that went silent would be waited for forever.
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromSeconds(100));
+        try { return parse(await http.GetStringAsync(url, limit.Token)); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new HalkaException("Google's download server did not answer in time. Check the internet and try again."); }
+        // A hotel or company network may put its own page in between.
+        catch (System.Xml.XmlException) { throw new HalkaException("Something else answered instead of Google's download server. Check the internet and try again."); }
         catch (HttpRequestException e) { throw new HalkaException($"Could not reach Google's download server: {e.Message}"); }
     }
 

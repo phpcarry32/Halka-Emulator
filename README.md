@@ -4,7 +4,7 @@
 
 # Halka Emulator: open-source Android emulator for Windows and Mac
 
-**Run Android 5 to Android 17 on Windows and macOS. Google Play, many phones at once, no ads, and every function in the terminal too.**
+**Run Android 5 to Android 17 on Windows and macOS. Google Play, many phones at once, no ads, and full control from the terminal.**
 
 [![Latest version](https://img.shields.io/github/v/release/phpcarry32/Halka-Emulator?label=version)](https://github.com/phpcarry32/Halka-Emulator/releases/latest)
 [![Build](https://github.com/phpcarry32/Halka-Emulator/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/phpcarry32/Halka-Emulator/actions/workflows/build.yml)
@@ -36,14 +36,14 @@ phones side by side, and automating Android from the command line.
 | **Many phones at once** | Clone a phone with its apps and data, run several together, and repeat your touches on all of them |
 | **Simulated SIM** | Receive test SMS and calls, set the signal, and choose 5G, 4G, 3G or slower |
 | **Proxy** | HTTP proxy with a login for each phone. The time zone follows the proxy, and WebRTC in Chrome stays behind it |
-| **DNS of your choice** | AdGuard, Cloudflare, Google, Quad9 or your own server for each phone, encrypted |
+| **DNS of your choice** | AdGuard, Cloudflare, Google, Quad9 or your own server for each phone, encrypted. Needs Android 9 or newer |
 | **Location and sensors** | GPS position, GPX routes, battery level, fingerprint, rotation |
 | **Install and share files** | APK, APKS, XAPK and APKM files, and files copied to the phone |
 | **Keyboard mapping and macros** | Put keys on spots of the screen, or record touches and play them again |
 | **Screenshots and video** | One button, saved in your Pictures folder |
 | **Quick start and snapshots** | The phone comes back as you left it, and you can save and return to any state |
 | **Watchdog** | If Android stops answering, Halka restarts it |
-| **Full terminal control** | Everything in the window is also a `halka` command, for scripts and test automation |
+| **Full terminal control** | Phones, apps, SIM, network, files and settings are also `halka` commands, for scripts and test automation |
 | **No ads, no account** | Open source under Apache 2.0. Nothing about you is sent unless you agree to be [counted](#counting) |
 
 ## Screenshots
@@ -127,18 +127,19 @@ halka install app.apk             halka open com.example.app
 halka sms 01700000000 "Hello"     halka call 01700000000
 halka network 5g                  halka wifi off
 halka proxy host:port:user:password            # time zone and Chrome's WebRTC follow the proxy
+halka dns adguard                              # or cloudflare, google, quad9, your own server, off
 halka gps 23.8103 90.4125         halka battery 20 unplugged
 halka dark on                     halka rotate landscape
 halka setting set system font_scale 1.2
 halka tap 360 640                 halka type "hello"
 halka screenshot                  halka record 30
 halka push photo.jpg              halka snapshot save clean
-halka route walk.gpx 5            halka macro play login 10
+halka route walk.gpx 5            halka macro play "<name>" 10
 halka config ram 3072             halka usage off
 halka help
 ```
 
-Everything in the window can be done here, and more: `halka shell`, `halka adb` and `halka console` give direct access
+What the window can do can be done here too, except recording a macro. And there is more: `halka shell`, `halka adb` and `halka console` give direct access
 to Android and the engine. `halka help` lists every command.
 
 `--watch` keeps an eye on Android and restarts it if it stops answering. The app window does this by default.

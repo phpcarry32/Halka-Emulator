@@ -20,7 +20,7 @@ public static class Doctor
         var free = new DriveInfo(root).AvailableFreeSpace / 1e9;
         list.Add(new("Disk space", free > (paths.IsInstalled ? 3 : 15), $"{free:0.#} GB free", "Free some space on this drive."));
         list.Add(new("Android engine", paths.IsInstalled, paths.IsInstalled ? "installed" : "not installed", "Run: halka setup"));
-        list.Add(new("Android version", paths.HasImage(config.Image), AndroidImage.TitleOf(config.Image ?? "") + (paths.HasImage(config.Image) ? "" : ", not installed"), "Run: halka setup"));
+        list.Add(new("Android version", paths.HasImage(config.Image), AndroidImage.TitleOf(config.Image ?? "") + (paths.HasImage(config.Image) ? "" : ", not installed"), $"Run: halka {(paths.Device == HalkaPaths.DefaultDevice ? "" : $"-d {paths.Device} ")}setup"));
         if (paths.IsInstalled)
         {
             try
