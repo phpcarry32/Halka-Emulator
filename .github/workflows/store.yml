@@ -115,6 +115,7 @@ jobs:
         if: matrix.what == 'update'
         shell: bash
         run: |
+          set +o pipefail   # "yes" always ends with an error when nobody listens any more
           yes yes | halka setup --android 14 --type light | tr '\r' '\n' | tail -n 1
           halka config gpu swiftshader_indirect; halka config cores 3
           halka start; halka devices
@@ -130,6 +131,5 @@ jobs:
           command -v halka; timeout 20 halka version
           tests/live/live.sh "$(cygpath -u "$LOCALAPPDATA")/Microsoft/WindowsApps" out/live 14 light
       - if: always() && matrix.what == 'android'
-        shell: bash
-        run: |
-          tail -n 40 "$HALKA_HOME/logs/halka.log" | cut -c1-300; true
+        shell: pwsh
+        run: Get-Content "$env:HALKA_HOME/logs/halka.log" -Tail 40
