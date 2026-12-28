@@ -9,12 +9,12 @@ public enum WatchdogAction { None, Restart, GiveUp }
 /// Decides when an unresponsive emulator should be restarted. Pure state machine: feed it the
 /// result of each health probe and the current time.
 /// </summary>
-public sealed class WatchdogPolicy(int failuresToRestart = 3, int maxRestarts = 3, TimeSpan? window = null)
+public sealed class WatchdogPolicy(int failuresToRestart = 3, int maxRestarts = 3, TimeSpan? window = null, bool started = false)
 {
     readonly TimeSpan _window = window ?? TimeSpan.FromMinutes(10);
     readonly Queue<DateTimeOffset> _restarts = new();
     int _failures;
-    bool _seenHealthy;
+    bool _seenHealthy = started;
     DateTimeOffset? _bootStart;
 
     public static readonly TimeSpan BootLimit = TimeSpan.FromMinutes(10);

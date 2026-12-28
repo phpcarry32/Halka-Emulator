@@ -307,6 +307,14 @@ public class WatchdogTests
     }
 
     [Fact]
+    public void Silence_right_after_a_start_is_a_hang()
+    {
+        var w = new WatchdogPolicy(started: true);
+        w.Observe(false, T0); w.Observe(false, T0);
+        Assert.Equal(WatchdogAction.Restart, w.Observe(false, T0));
+    }
+
+    [Fact]
     public void Gives_up_after_repeated_restarts()
     {
         var w = new WatchdogPolicy(failuresToRestart: 1);

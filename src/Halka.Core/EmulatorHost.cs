@@ -625,7 +625,8 @@ public sealed class EmulatorHost(HalkaPaths paths)
     /// <summary>Runs until cancelled, restarting the device when it stops answering.</summary>
     public async Task WatchAsync(bool embedded, Action<WatchdogAction> onAction, CancellationToken ct)
     {
-        var policy = new WatchdogPolicy();
+        // Watching begins when Android has started, so silence is a fault at once, not only after the time that a boot may take.
+        var policy = new WatchdogPolicy(started: true);
         var flushed = Stopwatch.StartNew();
         var restarting = new Stopwatch();
         while (!ct.IsCancellationRequested)
