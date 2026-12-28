@@ -6,6 +6,8 @@
 
 If Halka is already installed, use Settings, Check for updates.
 
+- **Choose the DNS of a phone**, for example AdGuard, which blocks many ads. In SIM and network, or with `halka dns adguard`. Needs Android 9 or newer
+- Volume buttons beside the screen
 - On Windows the proxy with its password is now stored encrypted for your Windows account. Set a proxy once more to encrypt one that you saved before
 - If the proxy's own process ends while a phone runs, Halka starts it again
 - Halka for Mac. Tried with real Android 14 on an Intel Mac. **On Apple chips only installing, opening and updating Halka could be tried, not Android itself:** if it does not start there, please press Report a problem
