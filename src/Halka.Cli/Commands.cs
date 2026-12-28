@@ -170,6 +170,7 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
             case "reset":
                 _devices.Reset(a.Length == 1 ? a[0] : throw Usage("reset <device>")); output.WriteLine("Apps and data were erased."); return 0;
             case "update" when a is ["app"]:
+                if (Machine.IsStoreCopy) { output.WriteLine("The Microsoft Store keeps this copy up to date."); return 0; }
                 var app = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "HalkaEmulator.exe" : "HalkaEmulator");
                 if (!File.Exists(app)) throw new HalkaException("Only an installed Halka can update itself.");
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(app, "--update") { UseShellExecute = true });

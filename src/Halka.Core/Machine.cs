@@ -13,6 +13,20 @@ public static class Machine
     /// <summary>Macs with an Apple chip. They run the ARM build of Android, the others the x86 build.</summary>
     public static bool IsAppleChip { get; } = OperatingSystem.IsMacOS() && RuntimeInformation.OSArchitecture == Architecture.Arm64;
 
+    /// <summary>True for the copy from the Microsoft Store. The Store replaces it by itself, and nothing else may.</summary>
+    public static bool IsStoreCopy { get; } = OperatingSystem.IsWindows() && HasPackage();
+
+    static bool HasPackage()
+    {
+        const int NoPackage = 15700;
+        var length = 0;
+        try { return GetCurrentPackageFullName(ref length, null) != NoPackage; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    static extern int GetCurrentPackageFullName(ref int length, char[]? name);
+
     public static string Arch => IsAppleChip ? "aarch64" : "x64";
     public static string Abi => IsAppleChip ? "arm64-v8a" : "x86_64";
 

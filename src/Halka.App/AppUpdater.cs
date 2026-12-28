@@ -3,6 +3,7 @@
 
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Halka.Core;
 using Velopack;
 using Velopack.Sources;
 
@@ -21,9 +22,9 @@ public sealed partial class AppUpdater : ObservableObject
 
     public static string Number => typeof(AppUpdater).Assembly.GetName().Version?.ToString(3) ?? "";
     /// <summary>False for a copy that was built from source or runs in a test.</summary>
-    public static bool IsInstalled { get { try { return Manager().IsInstalled; } catch (Exception) { return false; } } }
+    public static bool IsInstalled { get { if (Machine.IsStoreCopy) return true; try { return Manager().IsInstalled; } catch (Exception) { return false; } } }
     public string Version { get; } = "Halka " + Number;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasStatus))] private string _status = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasStatus))] private string _status = Machine.IsStoreCopy ? new Strings()["updateStore"] : "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanCheck), nameof(IsWaiting))] private bool _isReady;
     /// <summary>The message over the phone, also while Android runs. "Later" puts it away for a few hours.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsWaiting))] private bool _isOffered;
@@ -31,7 +32,7 @@ public sealed partial class AppUpdater : ObservableObject
     public bool IsWaiting => IsReady && !IsOffered;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanCheck))] private bool _isWorking;
     public bool HasStatus => Status.Length > 0;
-    public bool CanCheck => !IsReady && !IsWorking;
+    public bool CanCheck => !IsReady && !IsWorking && !Machine.IsStoreCopy;
 
     static UpdateManager Manager() => new(
         // A folder of releases can stand in for GitHub, for trying an update before it is published.
@@ -41,6 +42,7 @@ public sealed partial class AppUpdater : ObservableObject
     /// <summary>Looks at the start and then a few times a day, without a word unless there is something new.</summary>
     public async Task RunAsync()
     {
+        if (Machine.IsStoreCopy) return;
         while (true)
         {
             var reached = await CheckAsync(quiet: true);
@@ -98,6 +100,7 @@ public sealed partial class AppUpdater : ObservableObject
     /// <summary>For "halka update app": no window, just the update.</summary>
     public static int UpdateNow()
     {
+        if (Machine.IsStoreCopy) return 0;
         try
         {
             var m = Manager();

@@ -24,7 +24,7 @@ public sealed class Strings
         ["updateOffer"] = "is here", ["updateHow"] = "It takes a few seconds. Phones that are on stay on.", ["updateLater"] = "Later",
         ["updateLaterTip"] = "It installs itself when you close Halka.", ["updateCheck"] = "Check for updates", ["updateApply"] = "Update now", ["updateLooking"] = "Looking for a newer version",
         ["updateNone"] = "This is the newest version.", ["updateLoading"] = "Downloading", ["updateReady"] = "is ready. Halka restarts in a few seconds; phones that are on stay on.",
-        ["updateFailed"] = "The update server could not be reached.", ["updateNotInstalled"] = "Only an installed Halka can update itself.",
+        ["updateFailed"] = "The update server could not be reached.", ["updateStore"] = "The Microsoft Store keeps this copy up to date.", ["updateNotInstalled"] = "Only an installed Halka can update itself.",
         ["firstStart"] = "Starting. The first time takes a few minutes and uses the computer heavily.",
         ["start"] = "Start", ["stop"] = "Stop", ["close"] = "Close window", ["minimize"] = "Minimize",
         ["back"] = "Back", ["home"] = "Home", ["recents"] = "Recent apps",
