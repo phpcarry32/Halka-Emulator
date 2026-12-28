@@ -1,0 +1,14 @@
+name: store file
+on: { push: { branches: [store-file] } }
+permissions: { contents: write, actions: read }
+jobs:
+  put:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: halka-store-package, path: ., run-id: 52293259161, github-token: '${{ github.token }}' }
+      - run: |
+          ls -la; sha256sum *.msix
+          git config user.name github-actions; git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add *.msix; git commit -qm "The Store package of run 15, only for a short time"; git push
