@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia;
 using Avalonia.Headless;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Halka.App;
 using Halka.Core;
 
@@ -335,6 +336,142 @@ public class UiTests
         Assert.Equal("W", vm.KeyRows.Single().Key);
         Assert.True(vm.MappedKey("w", true));
         Assert.True(vm.MappedKey("w", false));
+    });
+
+    static IEnumerable<T> Shown<T>(MainWindow w) where T : Control =>
+        w.GetVisualDescendants().OfType<T>().Where(c => c.IsEffectivelyVisible);
+
+    static void Smallest(MainWindow w)
+    {
+        (w.Width, w.Height) = (w.MinWidth, w.MinHeight);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [Fact]
+    public Task The_smallest_window_still_shows_the_license_and_every_button() => Render("small", (vm, w) =>
+    {
+        vm.SetImages([Play, Older]);
+        vm.LicenseText = string.Join("\n\n", Enumerable.Repeat("(License text from Google appears here.)", 14));
+        Smallest(w);
+    }, (_, w) =>
+    {
+        Assert.True(Shown<SelectableTextBlock>(w).First(t => t.Text!.StartsWith("(License")).FindAncestorOfType<ScrollViewer>()!.Bounds.Height > 100);
+        var groups = w.FindControl<Grid>("Rail")!.Children;
+        Assert.True(groups[0].Bounds.Bottom <= groups[1].Bounds.Top, $"{groups[0].Bounds} {groups[1].Bounds}");
+        Assert.True(groups[1].Bounds.Bottom <= w.MinHeight);
+    });
+
+    [Fact]
+    public Task Messages_do_not_pile_up() => Render("messages", (vm, w) =>
+    {
+        vm.Phase = Phase.Off;
+        Smallest(w);
+        vm.Usage.IsAsking = true;
+        vm.Notice = string.Join(' ', Enumerable.Repeat("There is not enough free memory to start this device.", 20));
+        vm.NoticeIsError = true;
+    }, (vm, w) =>
+    {
+        var stage = w.FindControl<Border>("Stage")!;
+        var report = w.FindControl<Button>("ReportError")!;
+        Assert.True(report.TranslatePoint(new(0, report.Bounds.Height), stage)!.Value.Y < stage.Bounds.Height);
+        Assert.False(w.FindControl<Border>("UsageAsk")!.IsVisible);
+        vm.DismissNoticeCommand.Execute(null);
+        Assert.True(w.FindControl<Border>("UsageAsk")!.IsVisible);
+    });
+
+    [Fact]
+    public Task Clicks_beside_a_message_reach_android() => Render("", (vm, w) =>
+    {
+        vm.Phase = Phase.Running;
+        w.Show(new Frame(72, 160, Enumerable.Repeat((byte)120, 72 * 160 * 4).ToArray()));
+        vm.Notice = "Saved";
+    }, (_, w) =>
+    {
+        var stage = w.FindControl<Border>("Stage")!;
+        Assert.Same(w.FindControl<Image>("Screen"), Avalonia.Input.InputExtensions.InputHitTest(w, stage.TranslatePoint(new(stage.Bounds.Width / 2, 8), w)!.Value));
+    });
+
+    [Fact]
+    public Task Every_button_has_a_name() => Render("", (vm, w) =>
+    {
+        vm.Phase = Phase.Running;
+        vm.KeyRows.Add(new("W", ""));
+        foreach (var panel in new[] { "devices", "sim", "tools", "settings" })
+        {
+            vm.TogglePanelCommand.Execute(panel);
+            Dispatcher.UIThread.RunJobs();
+            foreach (var b in Shown<Button>(w).Where(b => b.TemplatedParent is null))
+                Assert.False(string.IsNullOrEmpty(Avalonia.Automation.Peers.ControlAutomationPeer.CreatePeerForElement(b).GetName()), $"{panel}: {string.Join(' ', b.Classes)} {b.Bounds}");
+        }
+    });
+
+    [Fact]
+    public Task A_question_does_not_wait_unseen() => Render("", (vm, _) =>
+    {
+        vm.Phase = Phase.Running;
+        vm.TogglePanelCommand.Execute("devices");
+        vm.DeleteDeviceCommand.Execute(vm.Devices[1]);
+        vm.DeleteDeviceCommand.Execute(vm.Devices[2]);
+        Assert.Equal([false, false, true], vm.Devices.Select(d => d.Confirming));
+        vm.TogglePanelCommand.Execute("tools");
+        Assert.DoesNotContain(vm.Devices, d => d.Confirming);
+        vm.AddKeyCommand.Execute(null);
+        vm.TogglePanelCommand.Execute("tools");
+        Assert.False(vm.PickSpot(0.5, 0.5));
+    }, prepare: d => { d.Clone("halka"); d.Clone("halka"); });
+
+    [Fact]
+    public Task Wrong_input_is_explained() => Render("", (vm, _) =>
+    {
+        vm.Phase = Phase.Running;
+        void Says(string start, System.Windows.Input.ICommand press)
+        {
+            vm.DismissNoticeCommand.Execute(null);
+            press.Execute(null);
+            Assert.StartsWith(start, vm.Notice);
+            Assert.True(vm.HasError);
+        }
+        vm.Location = "Dhaka";
+        Says("Write the location as two numbers", vm.ApplyLocationCommand);
+        vm.Location = "123, 500";
+        Says("Latitude must be", vm.ApplyLocationCommand);
+        Says("Give a phone number", vm.CallCommand);
+        Says("The message is empty", vm.SendSmsCommand);
+        vm.DismissNoticeCommand.Execute(null);
+        vm.ApplyProxyCommand.Execute(null);
+        Assert.StartsWith("Write the proxy above", vm.ProxyStatus);
+        Assert.False(vm.CanRemoveProxy);
+        vm.RecordMacroCommand.Execute(null);
+        vm.RecordMacroCommand.Execute(null);
+        Assert.StartsWith("Nothing was tapped", vm.Notice);
+    });
+
+    [Fact]
+    public Task Panels_show_what_the_terminal_changed() => Render("", (vm, w) =>
+    {
+        vm.Phase = Phase.Off;
+        (HalkaConfig.Load(vm.Paths).With("ram", "5120").With("cores", "3") with { Proxy = "203.0.113.7:8080" }).Save(vm.Paths);
+        vm.TogglePanelCommand.Execute("settings");
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(("5 GB", "3"), (vm.Ram?.Label, vm.Cores?.Label));
+        Assert.Contains(Shown<ComboBox>(w), c => c.SelectedItem is Choice { Label: "5 GB" });
+        vm.TogglePanelCommand.Execute("sim");
+        Assert.Equal("203.0.113.7:8080", vm.ProxyText);
+        Assert.True(vm.CanRemoveProxy);
+        // Showing them must not have changed them.
+        Assert.Equal((5120, 3), (HalkaConfig.Load(vm.Paths).RamMb, HalkaConfig.Load(vm.Paths).Cores));
+    });
+
+    [Fact]
+    public Task A_recorded_macro_is_kept_when_the_phone_stops() => Render("", (vm, w) =>
+    {
+        vm.Phase = Phase.Running;
+        vm.RecordMacroCommand.Execute(null);
+        vm.Input(new() { X = 0.5, Y = 0.5, Down = true });
+        _ = vm.ShutDownAsync();
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(vm.IsRecordingMacro);
+        Assert.Single(vm.MacroNames);
     });
 
     [Fact]

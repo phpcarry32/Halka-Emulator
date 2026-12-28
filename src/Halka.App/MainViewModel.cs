@@ -25,10 +25,15 @@ public partial class DeviceRow(string name, string kind, bool running, bool isOr
     public Avalonia.Media.Imaging.Bitmap Photo => Photos.For(name, 96);
     public bool Stopped => !running;
     public bool CanDelete => !running && !isOriginal;
+    static readonly Strings L = new();
+    // Each row's buttons say which device they are for, also to a screen reader.
+    public string OpenTip => $"{L["open"]} {name}";
+    public string CloneTip => $"{L["clone"]} {name}";
+    public string DeleteTip => $"{L["delete"]} {name}";
     [ObservableProperty] private bool _confirming;
 }
 
-public sealed record KeyRow(string Key, string Spot);
+public sealed record KeyRow(string Key, string Spot) { public string RemoveTip => $"{new Strings()["remove"]} {Key}"; }
 public sealed record SetupItem(string Name, string Size);
 
 public partial class MainViewModel : ObservableObject, IDisposable
@@ -73,12 +78,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     void OnFleetChanged() => Dispatcher.UIThread.Post(() => { RefreshDevices(); RefreshMacros(); OnPropertyChanged(nameof(Sync)); });
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(Facts), nameof(Headline), nameof(RamGb), nameof(Watchdog), nameof(QuickBoot))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Facts), nameof(Headline), nameof(RamGb), nameof(Watchdog), nameof(QuickBoot), nameof(CanRemoveProxy))]
     private HalkaConfig _config;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsSetup), nameof(IsOff), nameof(IsBusy), nameof(IsRunning), nameof(IsLive), nameof(StatusText), nameof(StatusBrush), nameof(ShowPlaceholder))]
-    [NotifyPropertyChangedFor(nameof(CanSetDns))]
+    [NotifyPropertyChangedFor(nameof(CanSetDns), nameof(CanRemoveProxy))]
     private Phase _phase;
 
     public bool IsSetup => Phase == Phase.Setup;
@@ -118,9 +123,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public string Label => DeviceName == HalkaPaths.DefaultDevice ? "halka" : DeviceName;
 
     // ---- notices ----
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasNotice))] private string? _notice;
-    [ObservableProperty] private bool _noticeIsError;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasNotice), nameof(HasError))] private string? _notice;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasError))] private bool _noticeIsError;
     public bool HasNotice => !string.IsNullOrEmpty(Notice);
+    public bool HasError => HasNotice && NoticeIsError;
 
     void Say(string text, bool error = false)
     {
@@ -168,7 +174,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         Panel = Panel == name ? "" : name;
         if (DevicesOpen) _ = Try(LoadImagesAsync);
-        if (SimOpen) _ = Try(RefreshDnsAsync);
+        if (SimOpen) { _ = Try(RefreshProxy); _ = Try(RefreshDnsAsync); }
+        if (SettingsOpen) _ = Try(() => { ReadConfig(); return Task.CompletedTask; });
+    }
+
+    // A question that was left unanswered must not wait, unseen, for the next click.
+    partial void OnPanelChanged(string value)
+    {
+        if (!ToolsOpen) KeyStep = 0;
+        foreach (var d in Devices) d.Confirming = false;
     }
 
     // ---- setup ----
@@ -216,6 +230,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     Task Download() => Try(async () =>
     {
         IsDownloading = true;
+        (SetupLine, SetupPercent) = (L["proxyTrying"], 0);
         _setup = new();
         try
         {
@@ -262,6 +277,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     async Task StartNowAsync()
     {
+        // What went wrong before is over; if it happens again it is said again.
+        if (HasError) Notice = null;
         ReadConfig();
         await AttachAsync(await Task.Run(() => _host.Start(Config, embedded: true)));
     }
@@ -270,9 +287,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     void ReadConfig()
     {
         Config = HalkaConfig.Load(_host.Paths);
-        _building = true;
-        (Gpu, Ram, Cores) = (Gpus.FirstOrDefault(g => g.Value == Config.Gpu), Rams.FirstOrDefault(x => x.Value == Config.RamMb.ToString()), CoreChoices.FirstOrDefault(x => x.Value == Config.Cores.ToString()));
-        _building = false;
+        ShowConfig();
     }
 
     [RelayCommand]
@@ -299,7 +314,18 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public void WarnBlack() => Say(L[Config.Gpu == "swiftshader_indirect" ? "blackAnyway" : "black"], true);
 
-    void EndSession() { _session?.Cancel(); _session = null; MemoryBytes = 0; IsRecordingScreen = false; Disconnected?.Invoke(); }
+    void EndSession()
+    {
+        _session?.Cancel();
+        _session = null;
+        MemoryBytes = 0;
+        IsRecordingScreen = false;
+        KeyStep = 0;
+        _macroRun?.Cancel();
+        // Its button is out of reach while the phone is off, so what was recorded is kept now.
+        if (IsRecordingMacro) RecordMacroCommand.Execute(null);
+        Disconnected?.Invoke();
+    }
 
     async Task AttachAsync(RunInfo r)
     {
@@ -323,6 +349,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             EndSession();
             _host.Kill(_host.Current() ?? r);
             Phase = Phase.Off;
+            _fleet.NotifyChanged();
             throw;
         }
         if (Config.Watchdog) _ = Try(() => _host.WatchAsync(true, a => Dispatcher.UIThread.Post(() => OnWatchdog(a, session)), ct));
@@ -336,6 +363,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             EndSession();
             if (_host.Current() is { } r) _host.Kill(r);
             Phase = Phase.Off;
+            _fleet.NotifyChanged();
             Say(L["gaveup"], true);
             return;
         }
@@ -437,8 +465,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
     async Task RefreshDnsAsync()
     {
         if (ApplyDnsCommand.IsRunning) return;
+        var before = (Dns, DnsText);
         var now = await Task.Run(() => new DnsControl(_host).GetAsync());
-        if (ApplyDnsCommand.IsRunning) return;
+        // Android may take a moment to answer. Somebody who has chosen meanwhile keeps their choice.
+        if (ApplyDnsCommand.IsRunning || before != (Dns, DnsText)) return;
         ShowDns(now);
     }
 
@@ -461,7 +491,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             ReadDns();
             DnsStatus = L[now ? "dnsOn" : "dnsLater"];
         }
-        catch (HalkaException e) { DnsStatus = e.Message; } // said right below the button, so not once more over the phone
+        catch (Exception e) when (e is HalkaException or IOException or UnauthorizedAccessException) { DnsStatus = e.Message; } // said right below the button, so not once more over the phone
     });
 
     [ObservableProperty] private string _proxyText = "";
@@ -469,13 +499,33 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _proxyZone = true;
     [ObservableProperty] private bool _proxyRtc = true;
 
+    (string?, bool, bool) _shownProxy;
+
     void ReadProxy()
     {
         (ProxyText, ProxyZone, ProxyRtc) = (Config.Proxy ?? "", Config.ProxyTimeZone, Config.ProxyWebRtc);
+        _shownProxy = (Config.Proxy, Config.ProxyTimeZone, Config.ProxyWebRtc);
         ProxyStatus = Config.Proxy is null ? L["noProxy"] : L["proxySaved"];
     }
 
-    [RelayCommand] Task ApplyProxy() => SetProxy(ProxyText.Trim() is { Length: > 0 } p ? p : null);
+    /// <summary>It may have been changed from the terminal since the panel was open last.</summary>
+    Task RefreshProxy()
+    {
+        var now = HalkaConfig.Load(_host.Paths);
+        if (ApplyProxyCommand.IsRunning || RemoveProxyCommand.IsRunning || (now.Proxy, now.ProxyTimeZone, now.ProxyWebRtc) == _shownProxy) return Task.CompletedTask;
+        Config = now;
+        ReadProxy();
+        return Task.CompletedTask;
+    }
+
+    public bool CanRemoveProxy => CanSetDns && Config.Proxy is not null;
+
+    [RelayCommand]
+    async Task ApplyProxy()
+    {
+        if (ProxyText.Trim() is { Length: > 0 } p) await SetProxy(p);
+        else ProxyStatus = L["proxyEmpty"];
+    }
     [RelayCommand] Task RemoveProxy() => SetProxy(null);
     Task SetProxy(string? proxy) => Try(async () =>
     {
@@ -487,14 +537,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
             ReadProxy();
             if (exit is not null) ProxyStatus = $"{exit.Ip}\n{exit.Place}\n{exit.TimeZone}";
         }
-        catch (HalkaException e) { Config = HalkaConfig.Load(_host.Paths); ProxyStatus = e.Message; throw; }
+        // Said right below the button, so not once more over the phone.
+        catch (Exception e) when (e is HalkaException or IOException or UnauthorizedAccessException or HttpRequestException) { ProxyStatus = e.Message; Config = HalkaConfig.Load(_host.Paths); }
     });
 
     [RelayCommand] Task ApplyLocation() => Try(async () =>
     {
         var p = Location.Split(',', StringSplitOptions.TrimEntries);
         if (p.Length != 2 || !double.TryParse(p[0], CultureInfo.InvariantCulture, out var lat) || !double.TryParse(p[1], CultureInfo.InvariantCulture, out var lon))
-            throw new HalkaException("23.8103, 90.4125");
+            throw new HalkaException(L["locationHelp"]);
         await Send(ConsoleCommands.Gps(lat, lon));
     });
 
@@ -560,7 +611,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
             try { kind = AndroidImage.TitleOf(HalkaConfig.Load(p).Image!); } catch (HalkaException) { kind = "-"; }
             Devices.Add(new(d, kind, new EmulatorHost(p).Current() is not null, d == HalkaPaths.DefaultDevice));
         }
+        OnPropertyChanged(nameof(AnyRunning));
+        OnPropertyChanged(nameof(AnyStopped));
     }
+
+    public bool AnyRunning => Devices.Any(d => d.Running);
+    public bool AnyStopped => Devices.Any(d => d.Stopped);
 
     [RelayCommand] void OpenDevice(DeviceRow d) => _fleet.Open(d.Name, start: true);
 
@@ -577,7 +633,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     Task DeleteDevice(DeviceRow d) => Try(async () =>
     {
         // The first click asks, the second one deletes.
-        if (!d.Confirming) { d.Confirming = true; return; }
+        if (!d.Confirming) { foreach (var other in Devices) other.Confirming = other == d; return; }
         _fleet.Find(d.Name)?.CloseRequested?.Invoke();
         await Task.Run(() => _fleet.Devices.Delete(d.Name));
         _fleet.NotifyChanged();
@@ -598,17 +654,17 @@ public partial class MainViewModel : ObservableObject, IDisposable
     });
 
     [RelayCommand]
-    async Task StartAll()
+    Task StartAll() => Try(async () =>
     {
         foreach (var d in Devices.Where(d => d.Stopped).Select(d => d.Name).ToList())
         {
             // The memory check speaks up in the window that could not start; opening more would only repeat it.
             var free = PcMemory.Free();
-            if (free is not null && free < PcMemory.NeededNow(Paths, HalkaConfig.Load(Paths.For(d)))) { Say($"{d}: not enough free memory to start more devices.", true); return; }
+            if (free is not null && free < PcMemory.NeededNow(Paths, HalkaConfig.Load(Paths.For(d)))) { Say($"{d}: {L["noRoom"]}", true); return; }
             _fleet.Open(d, start: true);
             await Task.Delay(4000);
         }
-    }
+    });
 
     [RelayCommand]
     Task StopAll() => Try(async () =>
@@ -684,11 +740,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
         var events = _recorder!.Finish();
         _recorder = null;
         IsRecordingMacro = false;
-        if (events.Count == 0) return Task.CompletedTask;
+        if (events.Count == 0) { Say(L["macroEmpty"]); return Task.CompletedTask; }
         var name = "macro " + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss", CultureInfo.InvariantCulture);
         _fleet.Macros.Save(name, events);
         _fleet.NotifyChanged();
         Macro = name;
+        Say($"{L["saved"]}: {name}");
         return Task.CompletedTask;
     });
 
@@ -775,8 +832,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
     // ---- settings ----
     public List<Choice> Networks { get; } = [];
     public List<Choice> Gpus { get; } = [];
-    public Choice[] Rams { get; } = [.. new[] { 2560, 3072, 4096, 6144, 8192 }.Select(m => new Choice(m.ToString(), string.Create(CultureInfo.InvariantCulture, $"{m / 1024.0:0.#} GB")))];
-    public Choice[] CoreChoices { get; } = [.. new[] { 1, 2, 4, 6, 8 }.Select(c => new Choice(c.ToString(), c.ToString()))];
+    static string GbOf(int mb) => string.Create(CultureInfo.InvariantCulture, $"{mb / 1024.0:0.#} GB");
+    static readonly Choice[] RamSizes = [.. new[] { 2560, 3072, 4096, 6144, 8192 }.Select(m => new Choice(m.ToString(), GbOf(m)))];
+    static readonly Choice[] CoreCounts = [.. new[] { 1, 2, 4, 6, 8 }.Select(c => new Choice(c.ToString(), c.ToString()))];
+    [ObservableProperty] private Choice[] _rams = RamSizes;
+    [ObservableProperty] private Choice[] _coreChoices = CoreCounts;
     [ObservableProperty] private Choice? _ram;
     [ObservableProperty] private Choice? _cores;
     [ObservableProperty] private Choice? _gpu;
@@ -788,11 +848,22 @@ public partial class MainViewModel : ObservableObject, IDisposable
         foreach (var n in ConsoleCommands.Networks.Keys.Append("off")) Networks.Add(new(n, L["net." + n]));
         Network = Networks[0];
         foreach (var g in HalkaConfig.GpuModes) Gpus.Add(new(g, L["gpu." + g]));
+        ShowConfig();
+    }
+
+    void ShowConfig()
+    {
+        _building = true;
+        // The terminal takes any size; one that is not in the list would leave the box empty.
+        (Rams, CoreChoices) = (Including(RamSizes, Config.RamMb, GbOf), Including(CoreCounts, Config.Cores, c => c.ToString()));
         Gpu = Gpus.FirstOrDefault(g => g.Value == Config.Gpu);
-        Ram = Rams.FirstOrDefault(x => x.Value == Config.RamMb.ToString());
-        Cores = CoreChoices.FirstOrDefault(x => x.Value == Config.Cores.ToString());
+        Ram = Rams.First(x => x.Value == Config.RamMb.ToString());
+        Cores = CoreChoices.First(x => x.Value == Config.Cores.ToString());
         _building = false;
     }
+
+    static Choice[] Including(Choice[] usual, int now, Func<int, string> label) => usual.Any(c => c.Value == now.ToString())
+        ? usual : [.. usual.Append(new(now.ToString(), label(now))).OrderBy(c => int.Parse(c.Value))];
 
     void Set(string key, string? value)
     {

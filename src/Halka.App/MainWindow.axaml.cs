@@ -31,7 +31,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        SizeChanged += (_, e) => Rail.Classes.Set("low", e.NewSize.Height < 600);
+        // Afterwards: during the layout itself the rows would keep their old height, and the last button would be cut off.
+        SizeChanged += (_, e) => Dispatcher.UIThread.Post(() => Rail.Classes.Set("low", e.NewSize.Height < 600));
         Handle.PointerPressed += (s, e) => { if (e.ClickCount == 2) ToggleFullScreen(); else OnDrag(s, e); };
         // There is no title bar: the handle and the rail always drag the window, and so does the screen area while Android is off.
         Rail.PointerPressed += OnDrag;

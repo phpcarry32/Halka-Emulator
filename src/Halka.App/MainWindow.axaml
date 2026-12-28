@@ -28,7 +28,7 @@
        <Panel>
           <Viewbox Stretch="Uniform" IsVisible="{Binding IsLive}">
             <LayoutTransformControl Name="Turner">
-              <Image Name="Screen" Focusable="True" Width="{Binding Config.Width}" Height="{Binding Config.Height}" Stretch="Fill" />
+              <Image Name="Screen" Focusable="True" AutomationProperties.Name="{Binding Headline}" Width="{Binding Config.Width}" Height="{Binding Config.Height}" Stretch="Fill" />
             </LayoutTransformControl>
           </Viewbox>
 
@@ -46,35 +46,39 @@
                 </LinearGradientBrush>
               </Border.Background>
             </Border>
-            <TextBlock Text="{Binding Label}" Margin="26,18" FontSize="22" FontWeight="SemiBold" Foreground="White" IsHitTestVisible="False" />
-            <Button Classes="act quiet" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,18,18,0" Content="{Binding L[updateApply]}" Command="{Binding Updater.ApplyCommand}" IsVisible="{Binding Updater.IsWaiting}" />
-            <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Bottom" Margin="26,0,22,24">
-              <StackPanel VerticalAlignment="Bottom">
-                <TextBlock Text="{Binding Headline}" FontSize="36" FontWeight="SemiBold" Foreground="White" Margin="-1,0,0,-8" IsHitTestVisible="False" />
+            <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Top">
+            <TextBlock Text="{Binding Label}" Margin="26,18" FontSize="22" FontWeight="SemiBold" Foreground="White" TextTrimming="CharacterEllipsis" IsHitTestVisible="False" />
+            <Button Grid.Column="1" Classes="act quiet" VerticalAlignment="Top" Margin="0,18,18,0" Content="{Binding L[updateApply]}" Command="{Binding Updater.ApplyCommand}" IsVisible="{Binding Updater.IsWaiting}" />
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" VerticalAlignment="Bottom" Margin="26,0,22,24">
+              <TextBlock Grid.ColumnSpan="2" Text="{Binding Headline}" FontSize="36" FontWeight="SemiBold" Foreground="White" Margin="-1,0,0,-8" IsHitTestVisible="False" />
+              <StackPanel Grid.Row="1">
                 <TextBlock Text="{Binding Facts}" FontSize="15" Foreground="#E6FFFFFF" TextWrapping="Wrap" IsHitTestVisible="False" IsVisible="{Binding IsOff}" />
                 <StackPanel IsVisible="{Binding IsBusy}" Spacing="10" Margin="0,4,0,8">
                   <TextBlock Text="{Binding StatusText}" FontSize="15" Foreground="#E6FFFFFF" TextWrapping="Wrap" />
                   <ProgressBar IsIndeterminate="True" Height="4" MinHeight="4" CornerRadius="2" Foreground="White" Background="#40FFFFFF" />
                 </StackPanel>
               </StackPanel>
-              <Button Grid.Column="1" Classes="go" VerticalAlignment="Bottom" Command="{Binding TogglePowerCommand}" IsVisible="{Binding IsOff}" ToolTip.Tip="{Binding L[start]}" AutomationProperties.Name="{Binding L[start]}">
+              <Button Grid.RowSpan="2" Grid.Column="1" Classes="go" VerticalAlignment="Bottom" Command="{Binding TogglePowerCommand}" IsVisible="{Binding IsOff}" ToolTip.Tip="{Binding L[start]}" AutomationProperties.Name="{Binding L[start]}">
                 <Path Data="M2,1.5 L20,12 L2,22.5 Z" Fill="{StaticResource Ink}" Stroke="{StaticResource Ink}" StrokeThickness="3" StrokeJoin="Round" Margin="5,0,0,0" />
               </Button>
             </Grid>
           </Panel>
 
           <!-- first-time setup -->
-          <Border VerticalAlignment="Bottom" Margin="10" CornerRadius="22" Background="{StaticResource Shell}" IsVisible="{Binding IsSetup}">
-          <Grid RowDefinitions="Auto,*,Auto" Margin="20,16,20,18">
+          <Border VerticalAlignment="Bottom" Margin="10" CornerRadius="22" ClipToBounds="True" Background="{StaticResource Shell}" IsVisible="{Binding IsSetup}">
+          <!-- In a small window the whole card scrolls, so that the license can always be read before it is accepted. -->
+          <ScrollViewer>
+          <Grid RowDefinitions="Auto,Auto,Auto" Margin="20,16,20,18">
             <StackPanel Spacing="4">
-              <TextBlock Text="{Binding L[setupTitle]}" FontSize="24" FontWeight="SemiBold"  />
+              <TextBlock Text="{Binding L[setupTitle]}" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
               <TextBlock Text="{Binding L[setupBody]}" Foreground="{StaticResource Muted}" TextWrapping="Wrap" />
               <StackPanel Margin="0,14,0,0" IsVisible="{Binding HasImages}" IsEnabled="{Binding NotDownloading}">
                 <ComboBox ItemsSource="{Binding ShownImages}" SelectedItem="{Binding ChosenImage}" HorizontalAlignment="Stretch" MaxDropDownHeight="320" AutomationProperties.Name="{Binding L[version]}">
                   <ComboBox.ItemTemplate>
                     <DataTemplate x:DataType="core:AndroidImage">
                       <StackPanel>
-                        <TextBlock Text="{Binding Title}" />
+                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
                         <TextBlock FontSize="12" Opacity="0.65"><Run Text="{Binding Detail}" /><Run Text=", " /><Run Text="{Binding Size}" /></TextBlock>
                       </StackPanel>
                     </DataTemplate>
@@ -85,7 +89,7 @@
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="local:SetupItem">
                     <Grid ColumnDefinitions="*,Auto">
-                      <TextBlock Text="{Binding Name}"  />
+                      <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
                       <TextBlock Grid.Column="1" Text="{Binding Size}" Foreground="{StaticResource Muted}" />
                     </Grid>
                   </DataTemplate>
@@ -112,9 +116,12 @@
               </StackPanel>
             </StackPanel>
           </Grid>
+          </ScrollViewer>
           </Border>
 
-          <StackPanel VerticalAlignment="Top" Margin="12" Spacing="8">
+          <!-- Several messages at once may be higher than a small window. No background, so that clicks beside them reach Android. -->
+          <ScrollViewer Name="Messages" VerticalAlignment="Top" Background="{x:Null}">
+          <StackPanel Margin="12" Spacing="8">
           <!-- a new version, also while Android runs -->
           <Border Name="UpdateOffer" Padding="14,14,14,12" CornerRadius="22" Background="{StaticResource Shell}" BoxShadow="0 6 24 0 #40000000" IsVisible="{Binding Updater.IsOffered}" AutomationProperties.LiveSetting="Polite">
             <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
@@ -130,11 +137,11 @@
             </Grid>
           </Border>
 
-          <!-- asked once, never over the setup or a new version -->
+          <!-- asked once, never together with the setup, a new version or an error -->
           <Border Name="UsageAsk" Padding="16,14,14,12" CornerRadius="22" Background="{StaticResource Shell}" BoxShadow="0 6 24 0 #40000000" AutomationProperties.LiveSetting="Polite">
             <Border.IsVisible>
               <MultiBinding Converter="{x:Static BoolConverters.And}">
-                <Binding Path="Usage.IsAsking" /><Binding Path="!IsSetup" /><Binding Path="!Updater.IsOffered" />
+                <Binding Path="Usage.IsAsking" /><Binding Path="!IsSetup" /><Binding Path="!Updater.IsOffered" /><Binding Path="!HasError" />
               </MultiBinding>
             </Border.IsVisible>
             <StackPanel Spacing="4">
@@ -150,18 +157,21 @@
           <!-- notice -->
           <Border Padding="14,8,6,8" CornerRadius="18" Background="{StaticResource Shell}" IsVisible="{Binding HasNotice}" AutomationProperties.LiveSetting="Polite">
             <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
-              <SelectableTextBlock Text="{Binding Notice}" TextWrapping="Wrap" MaxHeight="220" VerticalAlignment="Center" Classes.error="{Binding NoticeIsError}">
+              <ScrollViewer MaxHeight="220" Padding="0,0,10,0">
+              <SelectableTextBlock Text="{Binding Notice}" TextWrapping="Wrap" VerticalAlignment="Center" Classes.error="{Binding NoticeIsError}">
                 <SelectableTextBlock.Styles>
                   <Style Selector="SelectableTextBlock.error"><Setter Property="Foreground" Value="{StaticResource Alert}" /></Style>
                 </SelectableTextBlock.Styles>
               </SelectableTextBlock>
-              <Button Grid.Column="1" Classes="tool chrome" Command="{Binding DismissNoticeCommand}" Foreground="{StaticResource Ink}" AutomationProperties.Name="Dismiss">
+              </ScrollViewer>
+              <Button Grid.Column="1" Classes="paper" VerticalAlignment="Top" Command="{Binding DismissNoticeCommand}" ToolTip.Tip="{Binding L[dismiss]}" AutomationProperties.Name="{Binding L[dismiss]}">
                 <Path Classes="icon" Width="10" Height="10" Data="{StaticResource Icon.x}" />
               </Button>
               <Button Grid.Row="1" Name="ReportError" Classes="act quiet" HorizontalAlignment="Left" Margin="0,8,0,4" Content="{Binding L[report]}" Command="{Binding ReportCommand}" ToolTip.Tip="{Binding L[reportTip]}" IsVisible="{Binding NoticeIsError}" />
             </Grid>
           </Border>
           </StackPanel>
+          </ScrollViewer>
        </Panel>
       </Border>
 
@@ -265,8 +275,8 @@
                 <CheckBox Content="{Binding L[proxyZone]}" IsChecked="{Binding ProxyZone}" />
                 <CheckBox Content="{Binding L[proxyRtc]}" IsChecked="{Binding ProxyRtc}" />
                 <StackPanel Orientation="Horizontal" Spacing="6">
-                  <Button Classes="act" Content="{Binding L[proxyOn]}" Command="{Binding ApplyProxyCommand}" />
-                  <Button Classes="act quiet" Content="{Binding L[proxyOff]}" Command="{Binding RemoveProxyCommand}" />
+                  <Button Classes="act" Content="{Binding L[proxyOn]}" Command="{Binding ApplyProxyCommand}" IsEnabled="{Binding CanSetDns}" />
+                  <Button Classes="act quiet" Content="{Binding L[proxyOff]}" Command="{Binding RemoveProxyCommand}" IsEnabled="{Binding CanRemoveProxy}" />
                 </StackPanel>
                 <TextBlock Classes="note" Text="{Binding ProxyStatus}" />
                 <Border Height="8" />
@@ -291,7 +301,7 @@
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="local:DeviceRow">
                       <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,0,0,12">
-                        <Button Padding="0" CornerRadius="12" Width="44" Height="60" Margin="0,0,12,0" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).OpenDeviceCommand}" CommandParameter="{Binding}" ToolTip.Tip="Open" AutomationProperties.Name="Open">
+                        <Button Padding="0" CornerRadius="12" Width="44" Height="60" Margin="0,0,12,0" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).OpenDeviceCommand}" CommandParameter="{Binding}" ToolTip.Tip="{Binding OpenTip}" AutomationProperties.Name="{Binding OpenTip}">
                           <Border CornerRadius="12" ClipToBounds="True" Width="44" Height="60">
                             <Panel>
                               <Image Source="{Binding Photo}" Stretch="UniformToFill" />
@@ -307,22 +317,22 @@
                           </StackPanel>
                           <TextBlock Classes="note" FontSize="12" Text="{Binding Kind}" />
                         </StackPanel>
-                        <Button Grid.Column="2" Classes="paper" IsEnabled="{Binding Stopped}" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).CloneDeviceCommand}" CommandParameter="{Binding}" ToolTip.Tip="Clone" AutomationProperties.Name="Clone">
+                        <Button Grid.Column="2" Classes="paper" IsEnabled="{Binding Stopped}" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).CloneDeviceCommand}" CommandParameter="{Binding}" ToolTip.Tip="{Binding CloneTip}" AutomationProperties.Name="{Binding CloneTip}">
                           <Path Classes="icon" Width="16" Height="16" Data="{StaticResource Icon.copy}" />
                         </Button>
                         <Panel Grid.Column="3">
-                          <Button Classes="paper" IsEnabled="{Binding CanDelete}" IsVisible="{Binding !Confirming}" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).DeleteDeviceCommand}" CommandParameter="{Binding}" ToolTip.Tip="Delete" AutomationProperties.Name="Delete">
+                          <Button Classes="paper" IsEnabled="{Binding CanDelete}" IsVisible="{Binding !Confirming}" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).DeleteDeviceCommand}" CommandParameter="{Binding}" ToolTip.Tip="{Binding DeleteTip}" AutomationProperties.Name="{Binding DeleteTip}">
                             <Path Classes="icon" Width="15" Height="15" Data="{StaticResource Icon.trash-2}" />
                           </Button>
-                          <Button Classes="act danger" IsVisible="{Binding Confirming}" Content="Delete" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).DeleteDeviceCommand}" CommandParameter="{Binding}" />
+                          <Button Classes="act danger" IsVisible="{Binding Confirming}" Content="{Binding $parent[Window].((local:MainViewModel)DataContext).L[delete]}" ToolTip.Tip="{Binding $parent[Window].((local:MainViewModel)DataContext).L[confirmDelete]}" AutomationProperties.Name="{Binding DeleteTip}" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).DeleteDeviceCommand}" CommandParameter="{Binding}" />
                         </Panel>
                       </Grid>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <StackPanel Orientation="Horizontal" Spacing="6">
-                  <Button Classes="act" Content="{Binding L[startAll]}" Command="{Binding StartAllCommand}" />
-                  <Button Classes="act quiet" Content="{Binding L[stopAll]}" Command="{Binding StopAllCommand}" />
+                  <Button Classes="act" Content="{Binding L[startAll]}" Command="{Binding StartAllCommand}" IsEnabled="{Binding AnyStopped}" />
+                  <Button Classes="act quiet" Content="{Binding L[stopAll]}" Command="{Binding StopAllCommand}" IsEnabled="{Binding AnyRunning}" />
                 </StackPanel>
                 <CheckBox IsChecked="{Binding Sync}"><TextBlock Text="{Binding L[sync]}" TextWrapping="Wrap" /></CheckBox>
                 <TextBlock Classes="h" Margin="0,10,0,0" Text="{Binding L[newDevice]}" />
@@ -331,7 +341,7 @@
                   <ComboBox.ItemTemplate>
                     <DataTemplate x:DataType="core:AndroidImage">
                       <StackPanel>
-                        <TextBlock Text="{Binding Title}" />
+                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
                         <TextBlock FontSize="12" Opacity="0.65"><Run Text="{Binding Detail}" /><Run Text=", " /><Run Text="{Binding Size}" /></TextBlock>
                       </StackPanel>
                     </DataTemplate>
@@ -343,22 +353,22 @@
 
               <StackPanel Spacing="10" IsVisible="{Binding ToolsOpen}">
                 <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8">
-                  <Button Classes="tile" Command="{Binding RecordScreenCommand}" IsEnabled="{Binding IsRunning}">
+                  <Button Classes="tile" AutomationProperties.Name="{Binding RecordLabel}" Command="{Binding RecordScreenCommand}" IsEnabled="{Binding IsRunning}">
                     <StackPanel Spacing="6"><Path Classes="icon" Data="{StaticResource Icon.video}" /><TextBlock Text="{Binding RecordLabel}" TextAlignment="Center" /></StackPanel>
                   </Button>
-                  <Button Grid.Column="1" Classes="tile" Command="{Binding RotateCommand}" IsEnabled="{Binding IsRunning}">
+                  <Button Grid.Column="1" Classes="tile" AutomationProperties.Name="{Binding L[rotate]}" Command="{Binding RotateCommand}" IsEnabled="{Binding IsRunning}">
                     <StackPanel Spacing="6"><Path Classes="icon" Data="{StaticResource Icon.rotate-cw}" /><TextBlock Text="{Binding L[rotate]}" TextAlignment="Center" /></StackPanel>
                   </Button>
-                  <Button Grid.Column="2" Classes="tile" Click="OnFullScreen" ToolTip.Tip="F11">
+                  <Button Grid.Column="2" Classes="tile" AutomationProperties.Name="{Binding L[fullscreen]}" Click="OnFullScreen" ToolTip.Tip="F11">
                     <StackPanel Spacing="6"><Path Classes="icon" Data="{StaticResource Icon.maximize}" /><TextBlock Text="{Binding L[fullscreen]}" TextAlignment="Center" /></StackPanel>
                   </Button>
-                  <Button Grid.Row="1" Classes="tile" Command="{Binding PressKeyCommand}" CommandParameter="volume-down" IsEnabled="{Binding IsRunning}">
+                  <Button Grid.Row="1" Classes="tile" AutomationProperties.Name="{Binding L[volumeDown]}" Command="{Binding PressKeyCommand}" CommandParameter="volume-down" IsEnabled="{Binding IsRunning}">
                     <StackPanel Spacing="6"><Path Classes="icon" Data="{StaticResource Icon.volume-1}" /><TextBlock Text="{Binding L[volumeDown]}" TextAlignment="Center" /></StackPanel>
                   </Button>
-                  <Button Grid.Row="1" Grid.Column="1" Classes="tile" Command="{Binding PressKeyCommand}" CommandParameter="volume-up" IsEnabled="{Binding IsRunning}">
+                  <Button Grid.Row="1" Grid.Column="1" Classes="tile" AutomationProperties.Name="{Binding L[volumeUp]}" Command="{Binding PressKeyCommand}" CommandParameter="volume-up" IsEnabled="{Binding IsRunning}">
                     <StackPanel Spacing="6"><Path Classes="icon" Data="{StaticResource Icon.volume-2}" /><TextBlock Text="{Binding L[volumeUp]}" TextAlignment="Center" /></StackPanel>
                   </Button>
-                  <Button Grid.Row="1" Grid.Column="2" Classes="tile" Command="{Binding FingerprintCommand}" IsEnabled="{Binding IsRunning}">
+                  <Button Grid.Row="1" Grid.Column="2" Classes="tile" AutomationProperties.Name="{Binding L[fingerprint]}" Command="{Binding FingerprintCommand}" IsEnabled="{Binding IsRunning}">
                     <StackPanel Spacing="6"><Path Classes="icon" Data="{StaticResource Icon.fingerprint}" /><TextBlock Text="{Binding L[fingerprint]}" TextAlignment="Center" /></StackPanel>
                   </Button>
                 </Grid>
@@ -387,7 +397,7 @@
                         <Grid ColumnDefinitions="60,*,Auto">
                           <TextBlock Text="{Binding Key}" FontWeight="Medium" VerticalAlignment="Center" />
                           <TextBlock Grid.Column="1" Classes="note" Text="{Binding Spot}" VerticalAlignment="Center" />
-                          <Button Grid.Column="2" Classes="paper" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).RemoveKeyCommand}" CommandParameter="{Binding}" ToolTip.Tip="Remove" AutomationProperties.Name="Remove">
+                          <Button Grid.Column="2" Classes="paper" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).RemoveKeyCommand}" CommandParameter="{Binding}" ToolTip.Tip="{Binding RemoveTip}" AutomationProperties.Name="{Binding RemoveTip}">
                             <Path Classes="icon" Width="10" Height="10" Data="{StaticResource Icon.x}" />
                           </Button>
                         </Grid>

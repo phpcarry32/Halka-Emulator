@@ -47,7 +47,7 @@ public sealed class Tray
             // While it is stopping there is nothing to choose, only to wait for.
             Add($"{_l[p.IsLive ? "stop" : "start"]} {name}", () => p.TogglePowerCommand.Execute(null), p.IsLive || p.IsOff);
         }
-        Menu.Items.Add(new NativeMenuItemSeparator());
+        if (Menu.Items[^1] is not NativeMenuItemSeparator) Menu.Items.Add(new NativeMenuItemSeparator());
         if (_updater.IsReady) Add(_l["updateApply"], () => _updater.ApplyCommand.Execute(null));
         Add(_l["trayQuit"], _fleet.CloseAll);
         if (_icon is not null)

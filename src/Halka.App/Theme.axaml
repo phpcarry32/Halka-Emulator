@@ -1,4 +1,14 @@
 <Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Styles.Resources>
+    <!-- What cannot be used right now is pale, not a dark block. -->
+    <StaticResource x:Key="TextControlBackgroundDisabled" ResourceKey="Hover" />
+    <StaticResource x:Key="TextControlBorderBrushDisabled" ResourceKey="Line" />
+    <StaticResource x:Key="ComboBoxBackgroundDisabled" ResourceKey="Hover" />
+    <StaticResource x:Key="ComboBoxBorderBrushDisabled" ResourceKey="Line" />
+    <StaticResource x:Key="ButtonBackgroundDisabled" ResourceKey="Line" />
+    <StaticResource x:Key="RepeatButtonBackgroundDisabled" ResourceKey="Hover" />
+  </Styles.Resources>
+
   <Style Selector="Window">
     <Setter Property="FontFamily" Value="{StaticResource Ui}" />
     <Setter Property="FontSize" Value="14" />
@@ -34,6 +44,10 @@
     <Setter Property="Foreground" Value="#E9EAEC" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <!-- A grey icon still says what it is. -->
+  <Style Selector="Button.tool, Button.paper">
+    <Setter Property="ToolTip.ShowOnDisabled" Value="True" />
   </Style>
   <Style Selector="Button.tool:pointerover /template/ ContentPresenter">
     <Setter Property="Background" Value="{StaticResource RailHover}" />
@@ -193,11 +207,16 @@
     <Setter Property="TextWrapping" Value="Wrap" />
   </Style>
   <Style Selector="TextBox">
+    <!-- The theme draws it half see-through; from black that is still a readable grey. -->
+    <Setter Property="PlaceholderForeground" Value="Black" />
     <Setter Property="CornerRadius" Value="12" />
     <Setter Property="BorderBrush" Value="{StaticResource Line}" />
     <Setter Property="Background" Value="White" />
     <Setter Property="MinHeight" Value="36" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="NumericUpDown">
+    <Setter Property="BorderBrush" Value="{StaticResource Line}" />
   </Style>
   <Style Selector="ComboBox">
     <Setter Property="CornerRadius" Value="12" />

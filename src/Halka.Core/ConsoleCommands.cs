@@ -14,6 +14,7 @@ public static partial class ConsoleCommands
     static string Number(string n)
     {
         n = n.Replace(" ", "").Replace("-", "");
+        if (n.Length == 0) throw new HalkaException("Give a phone number, for example 01700000000.");
         return Phone().IsMatch(n) ? n : throw new HalkaException($"'{n}' is not a usable phone number.");
     }
 
