@@ -14,6 +14,8 @@ public sealed class Strings
         ["restarted"] = "It stopped responding and was restarted",
         ["gaveup"] = "It keeps stopping. Change the RAM or graphics setting, then start again.",
         ["black"] = "Android runs, but the graphics driver shows no picture. Open Settings, choose Graphics: Chrome fix, then stop and start. If that does not help, choose Without GPU, which is slow.",
+        ["blackStill"] = "Android runs, but the graphics driver shows no picture. Open Settings, choose Graphics: Without GPU, then stop and start. That is slow, so also try a newer graphics driver.",
+        ["blackChrome"] = "Is Chrome black? Some graphics drivers cannot draw it. Open Settings, choose Graphics: Chrome fix, then stop and start.",
         ["blackAnyway"] = "Android runs, but there is no picture. Stop and start it once more.",
         ["trayShow"] = "Show Halka", ["trayHide"] = "Hide Halka", ["trayQuit"] = "Quit",
         ["credit"] = Halka.Core.Credit.Text,

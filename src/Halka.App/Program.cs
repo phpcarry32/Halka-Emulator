@@ -16,11 +16,12 @@ public static class Program
         if (OperatingSystem.IsWindows())
             velopack.OnAfterInstallFastCallback(_ => UserPath.Add(AppContext.BaseDirectory))
                 .OnAfterUpdateFastCallback(_ => UserPath.Add(AppContext.BaseDirectory))
-                .OnBeforeUninstallFastCallback(_ => UserPath.Remove(AppContext.BaseDirectory));
+                .OnBeforeUninstallFastCallback(_ => { UserPath.Remove(AppContext.BaseDirectory); Halka.Core.GraphicsCard.Forget(new Halka.Core.HalkaPaths().EmulatorExe); });
         velopack.Run();
         if (args is ["--update"]) { Environment.ExitCode = AppUpdater.UpdateNow(); return; }
         if (!OnlyOne.Claim(new Halka.Core.HalkaPaths().Home)) return;
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        AppUpdater.Shared.ApplyAtExit();
     }
 
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UsePlatformDetect();

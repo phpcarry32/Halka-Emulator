@@ -137,8 +137,9 @@ public sealed class EmulatorHost(HalkaPaths paths)
         var (console, grpc) = again is null ? PickPorts(busy) : (again.ConsolePort, again.GrpcPort);
         if (config.EngineGpu == "host") GraphicsCard.PreferFast(paths.EmulatorExe);
         File.Delete(paths.WrittenFile);
-        var fresh = again is not null || MustStartFresh;
+        var fresh = again is not null || MustStartFresh || SettingsChanged(config);
         AtomicFile.Write(paths.OpenFile, fresh ? Fresh : Quick);
+        AtomicFile.Write(paths.StartedWithFile, SnapshotNeeds(config));
         using var p = Detached.Start(paths.EmulatorExe, BuildArgs(paths.Device, config, console, grpc, embedded, fresh), Env, paths.LogFile);
         var info = new RunInfo(p.Id, console, grpc, new DateTimeOffset(p.StartTime.ToUniversalTime()), embedded);
         AtomicFile.Write(paths.RunFile, JsonSerializer.Serialize(info, HalkaJson.Default.RunInfo));
@@ -154,7 +155,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
     public bool IsQuickStart()
     {
         try { return File.Exists(paths.OpenFile) && File.ReadAllText(paths.OpenFile) == Quick
-            && Directory.Exists(Path.Combine(paths.AvdDir, "snapshots", "default_boot")) && !LogTail(400).Contains("Failed to load snapshot"); }
+            && Directory.Exists(DefaultBoot) && !LogTail(400).Contains("Failed to load snapshot"); }
         catch (IOException) { return false; }
     }
 
@@ -164,14 +165,32 @@ public sealed class EmulatorHost(HalkaPaths paths)
     /// </summary>
     public bool MustStartFresh => File.Exists(paths.OpenFile);
 
+    /// <summary>
+    /// The engine loads a saved state only with the memory, processors, screen and graphics it was saved with. Otherwise it
+    /// starts from the beginning, but Halka would wait for a quick start, take the slow one for a hung one and end it.
+    /// Before Halka wrote these down it also did not choose the graphics card, so a state without them is not used either.
+    /// </summary>
+    public bool SettingsChanged(HalkaConfig c)
+    {
+        try { return Directory.Exists(DefaultBoot) && (!File.Exists(paths.StartedWithFile) || File.ReadAllText(paths.StartedWithFile) != SnapshotNeeds(c)); }
+        catch (IOException) { return true; }
+    }
+
+    static string SnapshotNeeds(HalkaConfig c) =>
+        $"{c.RamMb} {c.Cores} {c.Width}x{c.Height} {c.Density} {c.Gpu} {Environment.GetEnvironmentVariable("HALKA_EMULATOR_ARGS")}".Trim();
+
+    string DefaultBoot => Path.Combine(paths.AvdDir, "snapshots", "default_boot");
+
+    /// <summary>Was the state saved after this moment? The engine writes its small .pb files also when it only loads, or fails to save.</summary>
+    public bool SavedSince(DateTime utc) => new DirectoryInfo(DefaultBoot) is { Exists: true } d
+        && d.EnumerateFiles().Any(f => f.Extension != ".pb" && f.LastWriteTimeUtc > utc);
+
     /// <summary>After a stop: may the next start use the snapshot without losing anything?</summary>
     void SettleSnapshot(RunInfo r, bool wasUp)
     {
         if (!File.Exists(paths.OpenFile)) return;
-        var saved = new DirectoryInfo(Path.Combine(paths.AvdDir, "snapshots", "default_boot"));
-        var isNew = saved.Exists && saved.EnumerateFiles().Any(f => f.LastWriteTimeUtc > r.StartedAt.UtcDateTime);
         // Stopped before Android was up, so nothing was done in it and the older snapshot is still right.
-        if (isNew || !wasUp && File.ReadAllText(paths.OpenFile) == Quick) File.Delete(paths.OpenFile);
+        if (SavedSince(r.StartedAt.UtcDateTime) || !wasUp && File.ReadAllText(paths.OpenFile) == Quick) File.Delete(paths.OpenFile);
     }
 
     /// <summary>Makes Android write new files to its disk at once instead of some time later.</summary>
@@ -432,6 +451,16 @@ public sealed class EmulatorHost(HalkaPaths paths)
     public static bool HomeShown(string focus) =>
         focus.Split('\n').Any(l => l.Contains("mCurrentFocus=Window{") && !l.Contains("FallbackHome")
             && !l.Contains("Not Responding: system") && !l.Contains("Not Responding: com.android.systemui"));
+
+    /// <summary>Is Chrome the app in front? With some graphics drivers it stays black where everything else is drawn.</summary>
+    public static bool ChromeShown(string focus) => focus.Split('\n').Any(l => l.Contains("mCurrentFocus=Window{") && l.Contains(" com.android.chrome/"));
+
+    public async Task<bool> IsChromeInFrontAsync(CancellationToken ct = default)
+    {
+        if (Current() is not { } r) return false;
+        try { return ChromeShown((await AdbAsync(r, TimeSpan.FromSeconds(10), ct, "shell", "dumpsys window | grep mCurrentFocus")).Text); }
+        catch (HalkaException) { return false; }
+    }
 
     async Task<bool> WaitHomeAsync(RunInfo r, TimeSpan limit, CancellationToken ct)
     {

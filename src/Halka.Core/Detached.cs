@@ -17,7 +17,7 @@ static class Detached
     public static Process Start(string exe, IEnumerable<string> args, IReadOnlyDictionary<string, string> env, string? logFile)
     {
         var folder = Path.GetDirectoryName(exe)!;
-        if (OperatingSystem.IsWindows()) return Process.GetProcessById(StartWindows(exe, args, env, logFile ?? "NUL", folder));
+        if (OperatingSystem.IsWindows()) return StartWindows(exe, args, env, logFile ?? "NUL", folder);
 
         // "exec" keeps the process id, so what is started here is the program itself.
         var psi = new ProcessStartInfo("/bin/sh") { UseShellExecute = false, WorkingDirectory = folder };
@@ -45,7 +45,7 @@ static class Detached
         return sb.Append('\\', slashes * 2).Append('"').ToString();
     }
 
-    static int StartWindows(string exe, IEnumerable<string> args, IReadOnlyDictionary<string, string> env, string log, string folder)
+    static Process StartWindows(string exe, IEnumerable<string> args, IReadOnlyDictionary<string, string> env, string log, string folder)
     {
         var all = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (System.Collections.DictionaryEntry e in Environment.GetEnvironmentVariables()) all[(string)e.Key] = (string?)e.Value ?? "";
@@ -83,12 +83,19 @@ static class Detached
             environment = Marshal.StringToHGlobalUni(block);
             var start = new StartupInfoEx { Size = Marshal.SizeOf<StartupInfoEx>(), Flags = 0x100, In = nothing, Out = output, Err = output, Attributes = list };
             // Extended startup info, Unicode environment, no console window, and a little less priority than the programs in
-            // use, so that the PC stays quick while Android works hard.
-            const uint Flags = 0x00080000 | 0x00000400 | 0x08000000 | 0x00004000;
+            // use, so that the PC stays quick while Android works hard. It begins to run only after .NET has taken hold of it:
+            // a program as short as "adb start-server" could be over before that, and would then look like an error.
+            const uint Flags = 0x00080000 | 0x00000400 | 0x08000000 | 0x00004000 | 0x00000004;
             if (!CreateProcessW(exe, line, 0, 0, true, Flags, environment, folder, ref start, out var p)) throw new Win32Exception();
-            CloseHandle(p.Thread);
-            CloseHandle(p.Process);
-            return p.Id;
+            try
+            {
+                var process = Process.GetProcessById(p.Id);
+                _ = process.SafeHandle;
+                if (ResumeThread(p.Thread) == uint.MaxValue) throw new Win32Exception();
+                return process;
+            }
+            catch { TerminateProcess(p.Process, 1); throw; }
+            finally { CloseHandle(p.Thread); CloseHandle(p.Process); }
         }
         finally
         {
@@ -123,5 +130,7 @@ static class Detached
     [DllImport("kernel32", SetLastError = true)] static extern bool InitializeProcThreadAttributeList(IntPtr list, int count, int flags, ref nint size);
     [DllImport("kernel32", SetLastError = true)] static extern bool UpdateProcThreadAttribute(IntPtr list, uint flags, nint attribute, IntPtr value, nint size, IntPtr previous, IntPtr returnSize);
     [DllImport("kernel32")] static extern void DeleteProcThreadAttributeList(IntPtr list);
+    [DllImport("kernel32", SetLastError = true)] static extern uint ResumeThread(IntPtr thread);
+    [DllImport("kernel32")] static extern bool TerminateProcess(IntPtr process, uint code);
     [DllImport("kernel32")] static extern bool CloseHandle(IntPtr handle);
 }

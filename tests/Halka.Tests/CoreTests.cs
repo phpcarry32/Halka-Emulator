@@ -50,8 +50,55 @@ public class ConfigTests
         key.SetValue(qemu, "GpuPreference=1;");
         GraphicsCard.PreferFast(exe);
         Assert.Equal("GpuPreference=1;", key.GetValue(qemu));
-        key.DeleteValue(qemu); key.DeleteValue(exe);
+        // Only what Halka wrote goes when it is removed.
+        GraphicsCard.Forget(exe);
+        Assert.Null(key.GetValue(exe));
+        Assert.Equal("GpuPreference=1;", key.GetValue(qemu));
+        key.DeleteValue(qemu);
     }
+
+    [Fact]
+    public void A_program_that_ends_at_once_is_no_error()
+    {
+        for (var i = 0; i < 20; i++)
+        {
+            using var p = OperatingSystem.IsWindows()
+                ? Detached.Start(Path.Combine(Environment.SystemDirectory, "cmd.exe"), ["/c", "exit"], new Dictionary<string, string>(), null)
+                : Detached.Start("/bin/true", [], new Dictionary<string, string>(), null);
+            Assert.True(p.WaitForExit(15000));
+        }
+    }
+
+    [Fact]
+    public void Changed_settings_do_not_wait_for_the_old_snapshot()
+    {
+        using var h = new TempHome();
+        var (host, c) = (new EmulatorHost(h.Paths), new HalkaConfig());
+        Directory.CreateDirectory(h.Paths.AvdDir);
+        Assert.False(host.SettingsChanged(c)); // nothing was saved yet
+        var saved = Directory.CreateDirectory(Path.Combine(h.Paths.AvdDir, "snapshots", "default_boot")).FullName;
+        Assert.True(host.SettingsChanged(c)); // saved by an older Halka
+        File.WriteAllText(h.Paths.StartedWithFile, "2560 2 720x1280 320 host");
+        Assert.False(host.SettingsChanged(c));
+        foreach (var (k, v) in new[] { ("gpu", "host-no-vulkan"), ("ram", "4096"), ("cores", "4"), ("height", "1600"), ("density", "280") })
+            Assert.True(host.SettingsChanged(c.With(k, v)), k);
+        Assert.False(host.SettingsChanged(c.With("watchdog", "off")));
+
+        // Loading alone also writes into the folder. That is not a new snapshot, and the old one must not come back.
+        var start = DateTime.UtcNow.AddMinutes(-1);
+        File.WriteAllText(Path.Combine(saved, "ram.bin"), "");
+        File.SetLastWriteTimeUtc(Path.Combine(saved, "ram.bin"), start.AddHours(-1));
+        File.WriteAllText(Path.Combine(saved, "snapshot.pb"), "");
+        Assert.False(host.SavedSince(start));
+        File.SetLastWriteTimeUtc(Path.Combine(saved, "ram.bin"), start.AddSeconds(30));
+        Assert.True(host.SavedSince(start));
+    }
+
+    [Theory]
+    [InlineData("  mCurrentFocus=Window{4c1 u0 com.android.chrome/com.google.android.apps.chrome.Main}", true)]
+    [InlineData("  mCurrentFocus=Window{4c1 u0 com.android.settings/com.android.settings.Settings}", false)]
+    [InlineData("  mCurrentFocus=null", false)]
+    public void Knows_when_Chrome_is_in_front(string focus, bool shown) => Assert.Equal(shown, EmulatorHost.ChromeShown(focus));
 
     [Fact]
     public async Task A_helper_that_keeps_the_pipe_open_cannot_hang_a_call()

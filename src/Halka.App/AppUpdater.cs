@@ -81,7 +81,6 @@ public sealed partial class AppUpdater : ObservableObject
             await m.DownloadUpdatesAsync(update, p => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (!IsReady) Status = $"{_l["updateLoading"]} {version}, {p}%"; }));
             _update = update;
             Announce(version.ToString());
-            m.WaitExitThenApplyUpdates(update.TargetFullRelease, silent: true, restart: false);
             return true;
         }
         // Being offline or having no release yet must never get in the way of the emulator.
@@ -96,6 +95,17 @@ public sealed partial class AppUpdater : ObservableObject
 
     /// <summary>Phones that are on stay on; Halka finds them again when it comes back.</summary>
     [RelayCommand] void Apply() { if (_update is { } u) _manager!.ApplyUpdatesAndRestart(u.TargetFullRelease); }
+
+    /// <summary>
+    /// Called when the program ends. Not earlier: the updater waits for one minute only, and then closes Halka by force.
+    /// If this does not happen, because the PC was switched off for example, the next start puts the new version in place.
+    /// </summary>
+    public void ApplyAtExit()
+    {
+        if (_update is not { } u) return;
+        try { _manager!.WaitExitThenApplyUpdates(u.TargetFullRelease, silent: true, restart: false); }
+        catch (Exception e) { System.Diagnostics.Trace.WriteLine("Update at exit failed: " + e.Message); }
+    }
 
     /// <summary>For "halka update app": no window, just the update.</summary>
     public static int UpdateNow()

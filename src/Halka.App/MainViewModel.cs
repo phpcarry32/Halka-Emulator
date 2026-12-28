@@ -312,7 +312,16 @@ public partial class MainViewModel : ObservableObject, IDisposable
         finally { Phase = Phase.Off; _fleet.NotifyChanged(); }
     }
 
-    public void WarnBlack() => Say(L[Config.Gpu == "swiftshader_indirect" ? "blackAnyway" : "black"], true);
+    public void WarnBlack() => Say(L[Config.Gpu switch { "swiftshader_indirect" => "blackAnyway", HalkaConfig.NoVulkan => "blackStill", _ => "black" }], true);
+
+    /// <returns>True when Chrome is in front and the person was told what helps.</returns>
+    public async Task<bool> WarnBlackChromeAsync()
+    {
+        var session = _session;
+        if (!await _host.IsChromeInFrontAsync() || !IsRunning || session != _session) return false;
+        Say(L["blackChrome"], true);
+        return true;
+    }
 
     void EndSession()
     {

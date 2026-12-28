@@ -42,6 +42,8 @@ public sealed class HalkaPaths
 
     /// <summary>There from a start until the quick-start snapshot is saved again. See <see cref="EmulatorHost.MustStartFresh"/>.</summary>
     public string OpenFile => Path.Combine(AvdDir, "halka-open");
+    /// <summary>The settings of the last start, which are also those of the quick-start snapshot.</summary>
+    public string StartedWithFile => Path.Combine(AvdDir, "halka-started-with");
     /// <summary>There while a DNS server is tried: its name and what was set before. See <see cref="DnsControl"/>.</summary>
     public string DnsTrialFile => Path.Combine(AvdDir, "halka-dns-trial");
 

@@ -344,6 +344,17 @@ public class UiTests
     }, (vm, _) => Assert.Equal("Off", vm.StatusText));
 
     [Fact]
+    public void Black_below_the_status_bar_is_black_and_a_dark_page_is_not()
+    {
+        const int w = 72, h = 160;
+        var px = new byte[w * h * 4];
+        for (var i = 0; i < w * 5 * 4; i++) px[i] = 255; // the clock and the battery
+        Assert.True(MainWindow.IsBlack(px, w, h, w * 4));
+        for (var y = 12; y < 18; y++) px.AsSpan(y * w * 4, w * 4).Fill(0x1F); // Chrome's bar in dark colours
+        Assert.False(MainWindow.IsBlack(px, w, h, w * 4));
+    }
+
+    [Fact]
     public Task Running_with_sim_panel() => Render("sim", (vm, w) =>
     {
         vm.Phase = Phase.Running;

@@ -466,8 +466,36 @@ public partial class MainWindow : Window
     /// <summary>Some graphics drivers draw nothing at all. Then the person should learn what to change, not stare at black.</summary>
     async Task WarnIfBlackAsync()
     {
+        var watch = ++_blackWatch;
         await Task.Delay(TimeSpan.FromSeconds(25));
-        if (!_sawPicture && DataContext is MainViewModel { IsRunning: true } vm) vm.WarnBlack();
+        if (watch != _blackWatch || DataContext is not MainViewModel { IsRunning: true } vm) return;
+        if (!_sawPicture) { vm.WarnBlack(); return; }
+        // Chrome alone may stay black. "Chrome fix" and "Without GPU" already avoid what causes that.
+        for (var black = 0; watch == _blackWatch && vm is { IsRunning: true, Config.Gpu: "host" or "auto" }; await Task.Delay(TimeSpan.FromSeconds(5)))
+        {
+            black = IsActive && LooksBlack() ? black + 1 : 0;
+            // A page may load, and a film may begin in the dark, but not for so long.
+            if (black >= 3 && await vm.WarnBlackChromeAsync()) return;
+        }
+    }
+    int _blackWatch;
+
+    bool LooksBlack()
+    {
+        if (_bitmap is not { } b) return false;
+        using var fb = b.Lock();
+        var rgba = new byte[fb.RowBytes * fb.Size.Height];
+        Marshal.Copy(fb.Address, rgba, 0, rgba.Length);
+        return IsBlack(rgba, fb.Size.Width, fb.Size.Height, fb.RowBytes);
+    }
+
+    /// <summary>Black between Android's own bars, which are at the short or at the long sides. A dark page still shows Chrome's grey bar or some text.</summary>
+    public static bool IsBlack(ReadOnlySpan<byte> rgba, int width, int height, int rowBytes)
+    {
+        for (var y = height * 6 / 100; y < height * 94 / 100; y += 2)
+            for (var x = width * 6 / 100; x < width * 94 / 100; x += 3)
+                if (rgba.Slice(y * rowBytes + x * 4, 3).ContainsAnyExceptInRange((byte)0, (byte)8)) return false;
+        return true;
     }
 
     void Touch(Point p, bool down)
