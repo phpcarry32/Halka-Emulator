@@ -33,12 +33,17 @@ public partial class MainWindow : Window
         InitializeComponent();
         // Afterwards: during the layout itself the rows would keep their old height, and the last button would be cut off.
         SizeChanged += (_, e) => Dispatcher.UIThread.Post(() => Rail.Classes.Set("low", e.NewSize.Height < 600));
-        Handle.PointerPressed += (s, e) => { if (e.ClickCount == 2) ToggleFullScreen(); else OnDrag(s, e); };
+        Handle.PointerPressed += (s, e) =>
+        {
+            // The first of the two clicks may have been on minus or plus: at the screen's border the handle moves away from under the mouse.
+            if (e.ClickCount != 2) OnDrag(s, e);
+            else if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && Environment.TickCount64 - _sized > 600) ToggleFullScreen();
+        };
         // There is no title bar: the handle and the rail always drag the window, and so does the screen area while Android is off.
         Rail.PointerPressed += OnDrag;
         Stage.PointerPressed += (s, e) => { if (!Vm.IsRunning) OnDrag(s, e); };
         AddHandler(PointerPressedEvent, OnEdgePressed, RoutingStrategies.Tunnel);
-        AddHandler(PointerMovedEvent, (_, e) => Cursor = EdgeAt(e.GetPosition(this)) is null && Handle.IsPointerOver ? Move : CursorFor(EdgeAt(e.GetPosition(this))), RoutingStrategies.Tunnel);
+        AddHandler(PointerMovedEvent, (_, e) => Cursor = Handle.IsPointerOver && !Smaller.IsPointerOver && !Larger.IsPointerOver ? Move : CursorFor(EdgeAt(e.GetPosition(this))), RoutingStrategies.Tunnel);
         Screen.PointerPressed += (_, e) =>
         {
             if (!Vm.IsRunning) return;
@@ -118,10 +123,10 @@ public partial class MainWindow : Window
     public static double HeightFor(double wanted, double room, double least) => Math.Max(least, Math.Min(wanted, room));
 
     /// <summary>Moves the window just enough that its close button and panel are never outside the screen.</summary>
-    void KeepOnScreen()
+    void KeepOnScreen(PixelPoint? at = null)
     {
         if (WindowState != WindowState.Normal || Screens.ScreenFromWindow(this) is not { } s) return;
-        Position = Inside(Position, PixelSize.FromSize(new Size(Width, Height), s.Scaling), s.WorkingArea);
+        Position = Inside(at ?? Position, PixelSize.FromSize(new Size(Width, Height), s.Scaling), s.WorkingArea);
     }
 
     public static PixelPoint Inside(PixelPoint at, PixelSize size, PixelRect area) => new(
@@ -132,11 +137,19 @@ public partial class MainWindow : Window
     {
         if (open == _panelShown) return;
         _panelShown = open;
-        _settled = new(Width - RailWidth - (open ? 0 : PanelWidth), Height - HandleHeight);
         MinWidth = open ? 300 + PanelWidth : 300;
-        Width = Math.Max(MinWidth, Width + (open ? PanelWidth : -PanelWidth));
-        KeepOnScreen();
+        // In full screen the panel takes its place from the phone; the window gets its size when it is back.
+        if (WindowState != WindowState.Normal) { (_unfitted, _squeezed) = (true, null); ShapeStage(); return; }
+        _settled = new(Width - RailWidth - (open ? 0 : PanelWidth), Height - HandleHeight);
+        var most = (Room().Width / 0.94 - Extra) / Shape;
+        var height = _settled.Width / Shape;
+        // A wide phone makes room for the panel, and takes it back afterwards.
+        if (open && height > most) { Take(most); _squeezed = (height, most); return; }
+        if (!open && _squeezed is { } q && Math.Abs(height - q.Now) < 2) Take(q.Before);
+        else { Width = Math.Max(MinWidth, Width + (open ? PanelWidth : -PanelWidth)); KeepOnScreen(); }
+        _squeezed = null;
     }
+    (double Before, double Now)? _squeezed;
 
     /// <summary>Shows the picture upright and reshapes the window to match. Touches follow by themselves, because
     /// pointer positions are read in the picture's own coordinates.</summary>
@@ -194,6 +207,10 @@ public partial class MainWindow : Window
     public void Settle()
     {
         if (WindowState != WindowState.Normal || DataContext is null) return;
+        if (_returned) Return();
+        (_returned, _place) = (false, null);
+        // On its side a small phone is lower than the buttons beside it; the space below it stays see-through.
+        if (Shape > 1 && Height < MinHeight + 2 && Width - Extra < (Height - HandleHeight) * Shape) { Remember(); return; }
         if (Math.Abs(Width - Extra - (Height - HandleHeight) * Shape) < 2) { Remember(); return; }
         var room = Room() / 0.94;
         Take(Math.Min(HeightAfterPull(_settled, new(Width - Extra, Height - HandleHeight), Shape), Math.Min(room.Height - HandleHeight, (room.Width - Extra) / Shape)));
@@ -211,13 +228,18 @@ public partial class MainWindow : Window
     }
 
     /// <param name="height">Of the phone alone, without the handle above it.</param>
-    void Take(double height)
+    /// <param name="at">Where the window goes; it stays where it is when this is left out.</param>
+    void Take(double height, Func<PixelPoint>? at = null)
     {
         if (Shape < 1) height = Math.Max(MinHeight - HandleHeight, height);
         (Width, Height) = (Extra + height * Shape, Math.Max(MinHeight, height + HandleHeight));
         _settled = new(Width - Extra, Height - HandleHeight);
-        KeepOnScreen();
+        KeepOnScreen(at?.Invoke());
     }
+
+    /// <summary>The middle of the handle, from the left side of the window.</summary>
+    double Grip => Width - Extra - Fit(new(Width - Extra, Height - HandleHeight), Shape).Width / 2;
+    long _sized = -1000;
 
     /// <summary>The two buttons on the handle, for everyone who does not find or like the edges.</summary>
     void OnResize(object? sender, RoutedEventArgs e)
@@ -226,9 +248,12 @@ public partial class MainWindow : Window
         var room = Room() / 0.94;
         var larger = (string)((Button)sender!).Tag! == "1";
         var height = (Width - Extra) / Shape * (larger ? 1.12 : 1 / 1.12);
-        // On its side the phone may become quite small, but not smaller than the handle.
-        Take(Math.Max(MinWidth / Math.Max(1, Shape), Math.Min(height, Math.Min(room.Height - HandleHeight, (room.Width - Extra) / Shape))));
+        // The handle stays under the mouse, so that the same button can be clicked again.
+        var (from, grip) = (Position, Grip);
+        Take(Math.Min(Math.Max((MinWidth - Extra) / Shape, height), Math.Min(room.Height - HandleHeight, (room.Width - Extra) / Shape)),
+            () => from.WithX(from.X + (int)Math.Round((grip - Grip) * DesktopScaling)));
         Remember();
+        _sized = Environment.TickCount64;
     }
 
     /// <summary>While the person still pulls the edge, the window must not move on its own.</summary>
@@ -242,14 +267,23 @@ public partial class MainWindow : Window
     {
         base.OnPropertyChanged(change);
         if (change.Property != WindowStateProperty || Stage is null) return;
-        if (_unfitted && WindowState == WindowState.Normal) FitScreen();
+        if (_unfitted && WindowState == WindowState.Normal) { Return(); _returned = true; _settle.Stop(); _settle.Start(); }
         var full = WindowState == WindowState.FullScreen;
         Stage.CornerRadius = new(full ? 0 : 28);
         ShapeStage();
         Root.Background = full ? Avalonia.Media.Brushes.Black : null;
     }
 
-    void ToggleFullScreen() => WindowState = WindowState == WindowState.FullScreen ? WindowState.Normal : WindowState.FullScreen;
+    void ToggleFullScreen()
+    {
+        if (WindowState != WindowState.FullScreen) _place = WindowState == WindowState.Normal ? Position : null;
+        WindowState = WindowState == WindowState.FullScreen ? WindowState.Normal : WindowState.FullScreen;
+    }
+    /// <summary>Where the window was before full screen, for when it comes back in another size.</summary>
+    PixelPoint? _place;
+    /// <summary>Linux gives the window its old size a moment after it says that full screen is over, so this is done once more then.</summary>
+    void Return() { FitScreen(); KeepOnScreen(_place); }
+    bool _returned;
     void OnFullScreen(object? sender, RoutedEventArgs e) => ToggleFullScreen();
 
     /// <summary>Gives the keyboard to Android, unless the person is writing or choosing something in a panel. Only in the
@@ -482,6 +516,8 @@ public partial class MainWindow : Window
     // ---- borderless window ----
     WindowEdge? EdgeAt(Point p)
     {
+        // The handle is for moving, up to its upper border.
+        if (WindowState != WindowState.Normal || Handle.IsPointerOver) return null;
         bool l = p.X < Edge, r = p.X > Bounds.Width - Edge, t = p.Y < Edge, b = p.Y > Bounds.Height - Edge;
         return (l, r, t, b) switch
         {
@@ -509,7 +545,7 @@ public partial class MainWindow : Window
 
     void OnDrag(object? sender, PointerPressedEventArgs e)
     {
-        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && EdgeAt(e.GetPosition(this)) is null) BeginMoveDrag(e);
+        if (WindowState != WindowState.FullScreen && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && EdgeAt(e.GetPosition(this)) is null) BeginMoveDrag(e);
     }
 
     void OnMinimize(object? sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;

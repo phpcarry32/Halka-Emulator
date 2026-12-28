@@ -221,6 +221,47 @@ public class UiTests
         Assert.True(w.Height >= w.MinHeight);
     });
 
+    [Theory, InlineData(0), InlineData(1)]
+    public Task The_handle_stays_under_the_mouse(int turned) => Render("", (vm, w) => { vm.Phase = Phase.Running; vm.Rotation = turned; }, (vm, w) =>
+    {
+        void Press(string name) { w.FindControl<Avalonia.Controls.Button>(name)!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent)); Dispatcher.UIThread.RunJobs(); }
+        double Middle() { var h = w.FindControl<Border>("Handle")!; return w.PointToScreen(h.TranslatePoint(new(h.Bounds.Width / 2, 0), w)!.Value).X; }
+        for (var i = 0; i < 2; i++) Press("Smaller");
+        w.Position = new(400, 100);
+        Dispatcher.UIThread.RunJobs();
+        var at = Middle();
+        for (var i = 0; i < 3; i++) Press("Smaller");
+        Assert.Equal(at, Middle(), 4.0);
+        // An open panel does not change how small the phone may be, and minus never makes it larger.
+        for (var i = 0; i < 20; i++) Press("Smaller");
+        var least = w.FindControl<Border>("Stage")!.Bounds.Width;
+        w.Settle();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(least, w.FindControl<Border>("Stage")!.Bounds.Width, 1.0);
+        vm.TogglePanelCommand.Execute("settings");
+        Dispatcher.UIThread.RunJobs();
+        Press("Smaller");
+        Assert.Equal(least, w.FindControl<Border>("Stage")!.Bounds.Width, 1.0);
+    });
+
+    [Fact]
+    public Task A_panel_opened_in_full_screen_is_visible() => Render("full-panel", (vm, w) =>
+    {
+        vm.Phase = Phase.Running;
+        w.WindowState = WindowState.FullScreen;
+        Dispatcher.UIThread.RunJobs();
+        var width = w.Width;
+        vm.TogglePanelCommand.Execute("tools");
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(w.Width < width + 320); // not grown beyond the screen
+        w.WindowState = WindowState.Normal;
+    }, (_, w) =>
+    {
+        var stage = w.FindControl<Border>("Stage")!.Bounds;
+        Assert.Equal(w.Width - 380, stage.Width, 1.0);
+        Assert.Equal(0.45, stage.Width / stage.Height, 0.01);
+    });
+
     [Fact]
     public Task Dns_is_chosen_in_the_panel() => Render("dns", (vm, w) =>
     {
