@@ -9,7 +9,9 @@ bad=0
 PATH="$(cd "$bin" && pwd):$PATH"; export PATH
 # Git Bash would otherwise turn /sdcard into a Windows path.
 export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
-python=$(command -v python3 || command -v python)
+# Windows keeps a "python3" that only opens the Store, so take the first one that really runs.
+python=$(type -ap python3 python | while read -r p; do "$p" -c "" > /dev/null 2>&1 < /dev/null && { echo "$p"; break; }; done)
+[ -n "$python" ] || { echo "Python is missing"; exit 1; }
 # check <name> <pattern the output must contain> <command...>
 check() {
   local name=$1 want=$2; shift 2
