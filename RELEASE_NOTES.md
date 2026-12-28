@@ -1,8 +1,6 @@
-An early version for Windows and Mac. Download the file for your computer and open it:
+An early version for Windows 10 and 11 (64-bit). Download `HalkaEmulator-win-Setup.exe` and open it.
 
-- Windows 10 or 11 (64-bit): `HalkaEmulator-win-Setup.exe`
-- Mac with an Apple chip (M1 and later): `HalkaEmulator-osx-arm64-Setup.pkg`
-- Mac with an Intel chip: `HalkaEmulator-osx-x64-Setup.pkg`
+**There is no Mac version any more**, because too few people used it. 0.3.19 was the last one; it stays available and gets no more updates.
 
 If Halka is already installed, open Settings and press Check for updates. When it is ready, press Update now: up to 0.3.19, Halka may otherwise close by itself about a minute later. From 0.3.20 on it waits until you close it.
 
@@ -19,13 +17,11 @@ If Halka is already installed, open Settings and press Check for updates. When i
 
 ## Not proven yet
 
-- **Android on a Mac with an Apple chip was not tried**, only installing, opening and updating Halka. If Android does not start there, please press Report a problem
 - The choice of the faster graphics card, speed and games were not tried on a real PC
-- The installers are not signed with a paid certificate. Windows may warn: choose More info, then Run anyway. macOS refuses at first: open System Settings, Privacy & Security, scroll down and choose Open Anyway
+- The installer is not signed with a paid certificate. Windows may warn: choose More info, then Run anyway.
 
 ## From the versions just before
 
-- Halka for Mac, tried with real Android 14 on an Intel Mac
 - On Windows the proxy with its password is stored encrypted for your Windows account. If you saved one before that, set it once more
 - If the proxy's own process ends while a phone runs, Halka starts it again
 - A phone that hangs after a quick start is noticed at once and started again from the beginning

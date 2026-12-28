@@ -1,8 +1,7 @@
 name: mac
+# Mac versions are no longer published (0.3.19 was the last). This runs only when a person starts it.
 on:
   workflow_dispatch:
-  push:
-    paths: ['src/**', 'tests/**', 'build-mac.sh', '.github/workflows/mac.yml']
 permissions:
   contents: read
 jobs:
