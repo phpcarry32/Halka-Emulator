@@ -50,8 +50,8 @@ jobs:
           $msix = (Get-Item pkg/*.msix).FullName
           $publisher = ([regex]'STORE_PUBLISHER="(.*)"').Match((Get-Content store/identity.sh -Raw)).Groups[1].Value
           $cert = New-SelfSignedCertificate -Type Custom -Subject $publisher -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension '2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}'
-          Export-Certificate $cert -FilePath t.cer | Out-Null
-          Import-Certificate t.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          Export-Certificate -Cert $cert -FilePath t.cer | Out-Null
+          Import-Certificate -FilePath t.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
           $kits = (Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\10.*\x64\signtool.exe' | Sort-Object FullName)[-1].FullName
           & $kits sign /fd SHA256 /sha1 $cert.Thumbprint $msix
           if ($LASTEXITCODE) { throw 'signing failed' }
