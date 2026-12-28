@@ -70,6 +70,41 @@ public class ConfigTests
     }
 
     [Fact]
+    public void What_a_started_program_writes_is_in_its_file_and_it_gets_its_arguments()
+    {
+        using var h = new TempHome();
+        var log = Path.Combine(h.Paths.Home, "a log.txt");
+        var env = new Dictionary<string, string> { ["HALKA_TRY"] = "seen" };
+        using var p = OperatingSystem.IsWindows()
+            ? Detached.Start(Path.Combine(Environment.SystemDirectory, "cmd.exe"), ["/c", "echo", "%HALKA_TRY%", "two words"], env, log)
+            : Detached.Start("/bin/sh", ["-c", "echo $HALKA_TRY \"$0\"", "two words"], env, log);
+        Assert.True(p.WaitForExit(15000));
+        Assert.Matches("^seen \"?two words\"?\\s*$", File.ReadAllText(log));
+        if (OperatingSystem.IsWindows())
+            Assert.Throws<System.ComponentModel.Win32Exception>(() => Detached.Start(Path.Combine(h.Paths.Home, "none.exe"), [], env, null));
+    }
+
+    [Fact]
+    public void An_update_waits_while_another_Halka_from_the_same_folder_runs()
+    {
+        var name = "hk" + Environment.ProcessId;
+        // Not in the folder for temporary files: Windows may know that by a short and by a long name.
+        var folder = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "others", name)).FullName;
+        var exe = Path.Combine(folder, OperatingSystem.IsWindows() ? name + ".exe" : name);
+        File.Copy(OperatingSystem.IsWindows() ? Path.Combine(Environment.SystemDirectory, "cmd.exe") : "/bin/sh", exe, true);
+        Assert.False(AppUpdater.OthersIn(folder, name));
+        // It waits for a line that never comes.
+        using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe) { RedirectStandardInput = true, RedirectStandardOutput = true })!;
+        try
+        {
+            for (var i = 0; i < 100 && !AppUpdater.OthersIn(folder, name); i++) Thread.Sleep(50);
+            Assert.True(AppUpdater.OthersIn(folder + Path.DirectorySeparatorChar, name));
+            Assert.False(AppUpdater.OthersIn(AppContext.BaseDirectory, name));
+        }
+        finally { p.Kill(); p.WaitForExit(); }
+    }
+
+    [Fact]
     public void Changed_settings_do_not_wait_for_the_old_snapshot()
     {
         using var h = new TempHome();

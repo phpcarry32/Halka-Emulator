@@ -12,7 +12,8 @@ public static class Program
     public static void Main(string[] args)
     {
         // Must run first: the installer calls the app with special arguments during install and update.
-        var velopack = VelopackApp.Build();
+        // A downloaded update is put in place here, but not while another Halka is in use.
+        var velopack = VelopackApp.Build().SetAutoApplyOnStartup(AppUpdater.IsAlone);
         if (OperatingSystem.IsWindows())
             velopack.OnAfterInstallFastCallback(_ => UserPath.Add(AppContext.BaseDirectory))
                 .OnAfterUpdateFastCallback(_ => UserPath.Add(AppContext.BaseDirectory))

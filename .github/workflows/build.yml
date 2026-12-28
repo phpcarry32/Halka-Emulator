@@ -22,7 +22,7 @@ jobs:
         shell: bash
       - name: Install silently and try the installed programs
         shell: pwsh
-        timeout-minutes: 10
+        timeout-minutes: 18
         run: |
           $t = Measure-Command { Start-Process dist/installer/HalkaEmulator-win-Setup.exe -ArgumentList '--silent' -Wait }
           "Installed in $([math]::Round($t.TotalSeconds, 1)) s"
@@ -66,10 +66,37 @@ jobs:
           Copy-Item dist/installer dist/keep -Recurse
           bash ./build-installer.sh 99.0.0 | Out-Null
           $env:HALKA_UPDATE_SOURCE = "$pwd\dist\installer"
-          & "$dir\halka.exe" update app
+          # A window in use stays open while the update waits, also for more than a minute and when Halka is opened a second time.
+          $p = Start-Process "$dir\HalkaEmulator.exe" -PassThru
+          $new = "$env:LOCALAPPDATA\HalkaEmulator\packages\*99.0.0*full.nupkg"
+          for ($i = 0; $i -lt 60 -and -not (Test-Path $new); $i++) { Start-Sleep 1 }
+          if (-not (Test-Path $new)) { throw "The update was not downloaded" }
+          Start-Sleep 5
+          $again = Start-Process "$dir\HalkaEmulator.exe" -PassThru
+          if (-not $again.WaitForExit(20000)) { throw "A second Halka stayed open" }
+          Start-Sleep 75
+          $p.Refresh(); if ($p.HasExited) { throw "The update closed a Halka in use" }
+          if ("$(& "$dir\halka.exe" version)" -match '99\.0\.0') { throw "The update did not wait" }
+          # Closing the window puts it in place, and no window comes back.
+          $p.CloseMainWindow() | Out-Null
+          if (-not $p.WaitForExit(20000)) { throw "Halka did not close" }
           for ($i = 0; $i -lt 45; $i++) { Start-Sleep 2; $now = & "$dir\halka.exe" version 2>$null; if ("$now" -match '99\.0\.0') { break } }
-          if ("$now" -notmatch '99\.0\.0') { throw "The update did not arrive: $now" }
+          if ("$now" -notmatch '99\.0\.0') { throw "The update did not arrive after closing: $now" }
+          Start-Sleep 5
+          if (Get-Process HalkaEmulator -ErrorAction SilentlyContinue) { throw "Halka opened by itself after an update at the end" }
+          "Updated at the end to $now"
+          # The command may replace an open Halka, which then has to come back.
+          bash ./build-installer.sh 99.0.1 | Out-Null
+          $env:HALKA_UPDATE_SOURCE = ''
+          $p = Start-Process "$dir\HalkaEmulator.exe" -PassThru; Start-Sleep 8
+          $env:HALKA_UPDATE_SOURCE = "$pwd\dist\installer"
+          & "$dir\halka.exe" update app
+          for ($i = 0; $i -lt 45; $i++) { Start-Sleep 2; $now = & "$dir\halka.exe" version 2>$null; if ("$now" -match '99\.0\.1') { break } }
+          if ("$now" -notmatch '99\.0\.1') { throw "The update did not arrive: $now" }
+          for ($i = 0; $i -lt 20 -and -not ($w = Get-Process HalkaEmulator -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
+          if (-not $w) { throw "The window did not come back after the update" }
           "Updated itself to $now"
+          $w | Stop-Process
           Remove-Item dist/installer -Recurse; Move-Item dist/keep dist/installer
           Start-Process "$env:LOCALAPPDATA\HalkaEmulator\Update.exe" -ArgumentList 'uninstall', '--silent' -Wait
           $path = [Environment]::GetEnvironmentVariable('Path', 'User')

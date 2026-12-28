@@ -347,11 +347,12 @@ public class UiTests
     public void Black_below_the_status_bar_is_black_and_a_dark_page_is_not()
     {
         const int w = 72, h = 160;
-        var px = new byte[w * h * 4];
+        var px = GC.AllocateArray<byte>(w * h * 4, pinned: true);
         for (var i = 0; i < w * 5 * 4; i++) px[i] = 255; // the clock and the battery
-        Assert.True(MainWindow.IsBlack(px, w, h, w * 4));
+        bool IsBlack() { return MainWindow.IsBlack(System.Runtime.InteropServices.Marshal.UnsafeAddrOfPinnedArrayElement(px, 0), w, h, w * 4); }
+        Assert.True(IsBlack());
         for (var y = 12; y < 18; y++) px.AsSpan(y * w * 4, w * 4).Fill(0x1F); // Chrome's bar in dark colours
-        Assert.False(MainWindow.IsBlack(px, w, h, w * 4));
+        Assert.False(IsBlack());
     }
 
     [Fact]

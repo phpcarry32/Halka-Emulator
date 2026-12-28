@@ -31,18 +31,19 @@ public static class GraphicsCard
             using var key = Registry.CurrentUser.OpenSubKey(Key);
             foreach (var exe in Programs(emulatorExe))
                 if (key?.GetValue(exe) is not null) continue;
-                else if (Machine.IsStoreCopy) SetOutside(exe);
+                else if (Machine.IsStoreCopy) { if (!SetOutside(exe)) return; }
                 else Registry.SetValue(@"HKEY_CURRENT_USER\" + Key, exe, Fast);
         }
         catch (Exception e) when (IsRefused(e)) { }
     }
 
     /// <summary>What the copy from the Store writes itself is seen by nobody else, so a program outside its package does it.</summary>
-    static void SetOutside(string exe)
+    /// <returns>False when it hangs. Then the start of Android must not wait for it once more.</returns>
+    static bool SetOutside(string exe)
     {
         using var p = Detached.Start(Path.Combine(Environment.SystemDirectory, "reg.exe"),
             ["add", @"HKCU\" + Key, "/v", exe, "/t", "REG_SZ", "/d", Fast, "/f"], new Dictionary<string, string>(), null);
-        p.WaitForExit(3000);
+        return p.WaitForExit(3000);
     }
 
     /// <summary>Takes the entries back when Halka is removed. One that the person has changed stays.</summary>

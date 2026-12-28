@@ -96,13 +96,35 @@ public sealed partial class AppUpdater : ObservableObject
     /// <summary>Phones that are on stay on; Halka finds them again when it comes back.</summary>
     [RelayCommand] void Apply() { if (_update is { } u) _manager!.ApplyUpdatesAndRestart(u.TargetFullRelease); }
 
+    /// <summary>Set when Windows closes Halka to end the session. An update begun then could be cut off halfway.</summary>
+    public bool PcIsEnding { get; set; }
+
+    /// <summary>
+    /// False while another window or "halka" command of this installation runs. The updater of Windows closes all of them by force,
+    /// so nothing may be put in place without being asked for, not even when Halka is opened a second time.
+    /// </summary>
+    public static bool IsAlone => !OperatingSystem.IsWindows() || !OthersIn(AppContext.BaseDirectory, "HalkaEmulator", "halka");
+
+    public static bool OthersIn(string folder, params string[] names)
+    {
+        using var me = System.Diagnostics.Process.GetCurrentProcess();
+        var found = false;
+        foreach (var p in names.SelectMany(System.Diagnostics.Process.GetProcessesByName))
+            using (p)
+                try { found |= p.Id != me.Id && Path.GetDirectoryName(p.MainModule?.FileName) is { } its && Path.GetRelativePath(folder, its) == "."; }
+                // Started as administrator, it does not say where it is.
+                catch (System.ComponentModel.Win32Exception) { found |= p.SessionId == me.SessionId; }
+                catch (InvalidOperationException) { } // It has just ended.
+        return found;
+    }
+
     /// <summary>
     /// Called when the program ends. Not earlier: the updater waits for one minute only, and then closes Halka by force.
     /// If this does not happen, because the PC was switched off for example, the next start puts the new version in place.
     /// </summary>
     public void ApplyAtExit()
     {
-        if (_update is not { } u) return;
+        if (_update is not { } u || PcIsEnding || !IsAlone) return;
         try { _manager!.WaitExitThenApplyUpdates(u.TargetFullRelease, silent: true, restart: false); }
         catch (Exception e) { System.Diagnostics.Trace.WriteLine("Update at exit failed: " + e.Message); }
     }
@@ -116,7 +138,9 @@ public sealed partial class AppUpdater : ObservableObject
             var m = Manager();
             if (!m.IsInstalled || m.CheckForUpdates() is not { } update) return 0;
             m.DownloadUpdates(update);
-            m.ApplyUpdatesAndExit(update.TargetFullRelease);
+            // An open window is closed by the updater, so it has to come back.
+            if (OperatingSystem.IsWindows() && OthersIn(AppContext.BaseDirectory, "HalkaEmulator")) m.ApplyUpdatesAndRestart(update.TargetFullRelease);
+            else m.ApplyUpdatesAndExit(update.TargetFullRelease);
             return 0;
         }
         catch (Exception e) { Console.Error.WriteLine(e.Message); return 1; }

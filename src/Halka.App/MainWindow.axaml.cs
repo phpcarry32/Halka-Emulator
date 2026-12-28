@@ -477,7 +477,8 @@ public partial class MainWindow : Window
         {
             black = IsActive && LooksBlack() ? black + 1 : 0;
             // A page may load, and a film may begin in the dark, but not for so long.
-            if (black >= 3 && await vm.WarnBlackChromeAsync()) return;
+            // Something else that is black, such as a game or a sleeping phone, is asked about once a minute only.
+            if (black % 12 == 3 && await vm.WarnBlackChromeAsync()) return;
         }
     }
     int _blackWatch;
@@ -486,17 +487,15 @@ public partial class MainWindow : Window
     {
         if (_bitmap is not { } b) return false;
         using var fb = b.Lock();
-        var rgba = new byte[fb.RowBytes * fb.Size.Height];
-        Marshal.Copy(fb.Address, rgba, 0, rgba.Length);
-        return IsBlack(rgba, fb.Size.Width, fb.Size.Height, fb.RowBytes);
+        return IsBlack(fb.Address, fb.Size.Width, fb.Size.Height, fb.RowBytes);
     }
 
-    /// <summary>Black between Android's own bars, which are at the short or at the long sides. A dark page still shows Chrome's grey bar or some text.</summary>
-    public static bool IsBlack(ReadOnlySpan<byte> rgba, int width, int height, int rowBytes)
+    /// <summary>Black between Android's own bars, which are at the short or at the long sides. A dark page still shows Chrome's grey bar or some text. Nothing is copied, and most pictures are done with the first dot.</summary>
+    public static bool IsBlack(IntPtr rgba, int width, int height, int rowBytes)
     {
         for (var y = height * 6 / 100; y < height * 94 / 100; y += 2)
             for (var x = width * 6 / 100; x < width * 94 / 100; x += 3)
-                if (rgba.Slice(y * rowBytes + x * 4, 3).ContainsAnyExceptInRange((byte)0, (byte)8)) return false;
+                if ((Marshal.ReadInt32(rgba, y * rowBytes + x * 4) & 0xF8F8F8) != 0) return false;
         return true;
     }
 
@@ -584,6 +583,7 @@ public partial class MainWindow : Window
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         base.OnClosing(e);
+        if (e.CloseReason == WindowCloseReason.OSShutdown) AppUpdater.Shared.PcIsEnding = true;
         if (_closing || DataContext is not MainViewModel { Phase: Phase.Booting or Phase.Running or Phase.Stopping } vm) return;
         // Let Android save its snapshot first so the next start is quick.
         e.Cancel = true;
