@@ -50,9 +50,10 @@ public sealed class EmulatorHost(HalkaPaths paths)
         {
             "-avd", device, "-port", consolePort.ToString(),
             "-grpc", grpcPort.ToString(), "-grpc-use-token",
-            "-gpu", c.Gpu, "-memory", c.RamMb.ToString(), "-cores", c.Cores.ToString(),
+            "-gpu", c.EngineGpu, "-memory", c.RamMb.ToString(), "-cores", c.Cores.ToString(),
             "-no-boot-anim", "-no-metrics",
         };
+        if (c.Gpu == HalkaConfig.NoVulkan) a.AddRange(["-feature", "-Vulkan"]);
         if (!c.QuickBoot) a.Add("-no-snapshot");
         else if (fresh) a.Add("-no-snapshot-load");
         // Halka draws the screen itself; the engine's own window stays hidden.

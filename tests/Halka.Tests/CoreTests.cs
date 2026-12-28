@@ -156,6 +156,9 @@ public class ConfigTests
         Assert.Equal((3072, false), (c.RamMb, c.Watchdog));
         Assert.Throws<HalkaException>(() => c.With("ram", "10"));
         Assert.Throws<HalkaException>(() => c.With("gpu", "magic"));
+        var args = string.Join(' ', EmulatorHost.BuildArgs("halka", c.With("gpu", "host-no-vulkan"), 5554, 8554, true));
+        Assert.Contains("-gpu host -", args);
+        Assert.Contains("-feature -Vulkan", args);
         Assert.Throws<HalkaException>(() => c.With("nope", "1"));
     }
 

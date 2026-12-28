@@ -29,7 +29,11 @@ public sealed record HalkaConfig
     /// <summary>The engine raises anything lower to this, so smaller values would be a false promise.</summary>
     public const int MinRamMb = 2560;
 
-    public static readonly string[] GpuModes = ["host", "auto", "swiftshader_indirect"];
+    public static readonly string[] GpuModes = ["host", NoVulkan, "auto", "swiftshader_indirect"];
+    /// <summary>The PC's GPU, but without Vulkan. Chrome draws with Vulkan, and with some graphics drivers it then stays black.</summary>
+    public const string NoVulkan = "host-no-vulkan";
+    /// <summary>The word that the engine knows.</summary>
+    [JsonIgnore] public string EngineGpu => Gpu == NoVulkan ? "host" : Gpu;
 
     /// <summary>Defaults sized to the PC.</summary>
     public static HalkaConfig DefaultsFor(int logicalCores)

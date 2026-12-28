@@ -29,7 +29,7 @@ public static class Avd
             ("hw.cpu.ncore", c.Cores.ToString()),
             ("hw.gps", "yes"),
             ("hw.gpu.enabled", "yes"),
-            ("hw.gpu.mode", c.Gpu),
+            ("hw.gpu.mode", c.EngineGpu),
             ("hw.gsmModem", "yes"),
             ("hw.keyboard", "yes"),
             ("hw.lcd.density", c.Density.ToString()),
