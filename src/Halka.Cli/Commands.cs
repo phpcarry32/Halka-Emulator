@@ -51,6 +51,9 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
         halka proxy <proxy|off>              host:port, host:port:user:password or socks5://user:password@host:port
                                              The time zone follows the proxy and Chrome's WebRTC cannot go around it.
                                              Add --keep-timezone or --allow-webrtc to leave either alone.
+        halka dns                            show the DNS of this device
+        halka dns <name|off>                 adguard, adguard-family, cloudflare, google, quad9
+                                             or a server of your own such as abc123.d.adguard-dns.com
         halka route <file.gpx> [km/h]       Move along a GPX track
         halka wifi|data|bluetooth|airplane <on|off>
 
@@ -128,7 +131,7 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
 
         if (args[2] is not ("install" or "sms" or "call" or "hangup" or "network" or "signal" or "gps" or "battery" or "screenshot" or "stop" or "status"
             or "open" or "close" or "clear" or "uninstall" or "url" or "wifi" or "data" or "bluetooth" or "airplane" or "dark" or "brightness" or "font"
-            or "rotate" or "key" or "type" or "tap" or "swipe" or "setting" or "volume" or "proxy" or "timezone" or "macro" or "apps" or "push" or "snapshot" or "fingerprint"))
+            or "rotate" or "key" or "type" or "tap" or "swipe" or "setting" or "volume" or "proxy" or "dns" or "timezone" or "macro" or "apps" or "push" or "snapshot" or "fingerprint"))
             throw new HalkaException($"'{args[2]}' cannot be used with all devices at once.");
         var running = Running();
         if (running.Count == 0) throw new HalkaException("No device is running.");
@@ -246,6 +249,7 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
             case "key": return await Shell(DeviceCommands.Key(One(a, "key <name>")), ct);
             case "type": return await Shell(DeviceCommands.Text(string.Join(' ', a)), ct);
             case "volume": return await Shell(DeviceCommands.Volume(One(a, "volume <0-100>")), ct);
+            case "dns": return await DnsAsync(a, ct);
             case "proxy": return await ProxyAsync(a, ct);
             case "proxy-relay": await new ProxyControl(_host).ServeAsync(ct); return 0; // started by Halka itself
             case "timezone": return await Shell(DeviceCommands.TimeZone(One(a, "timezone <Asia/Dhaka>")), ct);
@@ -332,6 +336,15 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
         c = c.With(a[0], a[1]);
         c.Save(paths);
         output.WriteLine($"{a[0]} = {c.Get(a[0])}  (takes effect the next time you start)");
+        return 0;
+    }
+
+    async Task<int> DnsAsync(string[] a, CancellationToken ct)
+    {
+        if (a.Length > 1) throw Usage("dns [<name>|off]");
+        if (a.Length == 0) { output.WriteLine(DnsControl.TitleOf(HalkaConfig.Load(_host.Paths).Dns)); return 0; }
+        var now = await new DnsControl(_host).SetAsync(a[0], ct);
+        output.WriteLine($"{DnsControl.TitleOf(DnsControl.Parse(a[0]))}. {(now ? "It is in use now." : "It is used when this device starts.")}");
         return 0;
     }
 

@@ -36,6 +36,7 @@ phones side by side, and automating Android from the command line.
 | **Many phones at once** | Clone a phone with its apps and data, run several together, and repeat your touches on all of them |
 | **Simulated SIM** | Receive test SMS and calls, set the signal, and choose 5G, 4G, 3G or slower |
 | **Proxy** | HTTP proxy with a login for each phone. The time zone follows the proxy, and WebRTC in Chrome stays behind it |
+| **DNS of your choice** | AdGuard, Cloudflare, Google, Quad9 or your own server for each phone, encrypted |
 | **Location and sensors** | GPS position, GPX routes, battery level, fingerprint, rotation |
 | **Install and share files** | APK, APKS, XAPK and APKM files, and files copied to the phone |
 | **Keyboard mapping and macros** | Put keys on spots of the screen, or record touches and play them again |

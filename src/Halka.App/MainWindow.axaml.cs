@@ -31,6 +31,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        SizeChanged += (_, e) => Rail.Classes.Set("low", e.NewSize.Height < 600);
         // There is no title bar: the rail always drags the window, and so does the screen area while Android is off.
         Rail.PointerPressed += OnDrag;
         Stage.PointerPressed += (s, e) => { if (!Vm.IsRunning) OnDrag(s, e); };

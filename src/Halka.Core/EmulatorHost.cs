@@ -359,6 +359,8 @@ public sealed class EmulatorHost(HalkaPaths paths)
                     if (!await WaitHomeAsync(r, left < more ? left : more, ct))
                         Trouble = "Android runs, but its home screen has not appeared yet. Wait a little, or stop and start it again.";
                 }
+                try { await new DnsControl(this).ApplyAsync(ct); }
+                catch (HalkaException e) { Trouble = e.Message; }
                 try { await new ProxyControl(this).ApplyAsync(ct); }
                 catch (HalkaException e) { Trouble = e.Message; }
                 return r;

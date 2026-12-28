@@ -84,6 +84,11 @@ public static partial class DeviceCommands
     public static string Proxy(string v) => v == "off" ? "settings put global http_proxy :0"
         : HostPort().IsMatch(v) ? "settings put global http_proxy " + v : throw new HalkaException("Proxy must be host:port, or off.");
 
+    /// <summary>Takes only what <see cref="DnsControl.Parse"/> let through.</summary>
+    public static string Dns(string host) => DnsControl.Parse(host) is var h && h == DnsControl.Off
+        ? "settings put global private_dns_mode opportunistic; settings delete global private_dns_specifier"
+        : $"settings put global private_dns_specifier {h} && settings put global private_dns_mode hostname";
+
     /// <summary>
     /// A slow computer can make Android say that it does not answer itself, with "Close app" and "Wait". The message stays
     /// for ever and covers the home screen, so this presses "Wait", found by its name in every language.

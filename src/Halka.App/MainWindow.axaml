@@ -191,6 +191,12 @@
        </Border>
        <Border Grid.Row="2" CornerRadius="26" Background="{StaticResource Rail}">
         <StackPanel Spacing="2" Margin="7,8">
+          <Button Classes="tool" Command="{Binding PressKeyCommand}" CommandParameter="volume-up" IsEnabled="{Binding IsRunning}" ToolTip.Tip="{Binding L[volumeUp]}" AutomationProperties.Name="{Binding L[volumeUp]}">
+            <Path Classes="icon" Data="{StaticResource Icon.volume-2}" />
+          </Button>
+          <Button Classes="tool" Command="{Binding PressKeyCommand}" CommandParameter="volume-down" IsEnabled="{Binding IsRunning}" ToolTip.Tip="{Binding L[volumeDown]}" AutomationProperties.Name="{Binding L[volumeDown]}">
+            <Path Classes="icon" Data="{StaticResource Icon.volume-1}" />
+          </Button>
           <Button Classes="tool" Tag="GoBack" Click="OnNavKey" IsEnabled="{Binding IsRunning}" ToolTip.Tip="{Binding L[back]}" AutomationProperties.Name="{Binding L[back]}">
             <Path Classes="icon" Data="{StaticResource Icon.arrow-left}" />
           </Button>
@@ -248,6 +254,12 @@
                   <Button Classes="act quiet" Content="{Binding L[proxyOff]}" Command="{Binding RemoveProxyCommand}" />
                 </StackPanel>
                 <TextBlock Classes="note" Text="{Binding ProxyStatus}" />
+                <Border Height="8" />
+                <TextBlock Classes="h" Text="{Binding L[dns]}" />
+                <ComboBox Name="DnsBox" ItemsSource="{Binding DnsChoices}" SelectedItem="{Binding Dns}" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding L[dns]}" />
+                <TextBox Text="{Binding DnsText}" PlaceholderText="{Binding L[dnsHint]}" AutomationProperties.Name="{Binding L[dnsOwn]}" IsVisible="{Binding DnsIsOwn}" />
+                <Button Classes="act" Content="{Binding L[dnsUse]}" Command="{Binding ApplyDnsCommand}" />
+                <TextBlock Classes="note" Text="{Binding DnsStatus}" TextWrapping="Wrap" />
                 <Border Height="8" />
                 <StackPanel Spacing="8" IsEnabled="{Binding IsRunning}">
                   <TextBlock Classes="h" Text="{Binding L[location]}" />

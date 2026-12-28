@@ -50,6 +50,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         catch (HalkaException e) { _config = HalkaConfig.DefaultsForThisPc(); _notice = e.Message; _noticeIsError = true; }
         _phase = paths.HasImage(_config.Image) ? Phase.Off : Phase.Setup;
         BuildChoices();
+        DnsChoices = [new(DnsControl.Off, L["dnsAuto"]), .. DnsControl.Known.Select(k => new Choice(k.Host, k.Title)), new("", L["dnsOwn"])];
+        ReadDns();
         ReadProxy();
         RefreshDevices();
         RefreshMacros();
@@ -414,6 +416,34 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand] Task HangUp() => Try(async () => await Send(ConsoleCommands.HangUp(Number)));
     [RelayCommand] Task ApplyRadio() => Try(async () =>
         await Send([.. ConsoleCommands.Network(Network?.Value ?? "full"), ConsoleCommands.Signal((int)Signal), .. ConsoleCommands.Battery((int)Battery)]));
+    public IReadOnlyList<Choice> DnsChoices { get; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(DnsIsOwn))] private Choice? _dns;
+    [ObservableProperty] private string _dnsText = "";
+    [ObservableProperty] private string _dnsStatus = "";
+    public bool DnsIsOwn => Dns?.Value == "";
+
+    void ReadDns()
+    {
+        var now = Config.Dns ?? DnsControl.Off;
+        Dns = DnsChoices.FirstOrDefault(c => c.Value == now) ?? DnsChoices[^1];
+        DnsText = DnsIsOwn ? now : "";
+        DnsStatus = L["dnsNote"];
+    }
+
+    [RelayCommand] Task ApplyDns() => Try(async () =>
+    {
+        var wish = DnsIsOwn ? DnsText : Dns?.Value ?? DnsControl.Off;
+        DnsStatus = L["dnsTrying"];
+        try
+        {
+            var now = await Task.Run(() => new DnsControl(_host).SetAsync(wish));
+            Config = HalkaConfig.Load(_host.Paths);
+            ReadDns();
+            DnsStatus = L[now ? "dnsOn" : "dnsLater"];
+        }
+        catch (HalkaException e) { DnsStatus = e.Message; throw; }
+    });
+
     [ObservableProperty] private string _proxyText = "";
     [ObservableProperty] private string _proxyStatus = "";
     [ObservableProperty] private bool _proxyZone = true;
@@ -566,7 +596,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     });
 
     [RelayCommand] Task Rotate() => Try(() => _host.ShellAsync(DeviceCommands.Rotate(Rotation % 2 == 0 ? "landscape" : "portrait")));
-    [RelayCommand] Task PressKey(string key) => Try(() => _host.ShellAsync(DeviceCommands.Key(key)));
+    // Volume is pressed several times in a row, so one press does not wait for the last.
+    [RelayCommand(AllowConcurrentExecutions = true)] Task PressKey(string key) => Try(() => _host.ShellAsync(DeviceCommands.Key(key)));
 
     [RelayCommand]
     Task Fingerprint() => Try(async () =>

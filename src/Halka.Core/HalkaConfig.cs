@@ -24,6 +24,8 @@ public sealed record HalkaConfig
     public string? Proxy { get; init; }
     public bool ProxyTimeZone { get; init; } = true;
     public bool ProxyWebRtc { get; init; } = true;
+    /// <summary>The DNS server's name or "off", see <see cref="DnsControl"/>. Null while nobody has chosen one in Halka.</summary>
+    public string? Dns { get; init; }
     /// <summary>The engine raises anything lower to this, so smaller values would be a false promise.</summary>
     public const int MinRamMb = 2560;
 

@@ -766,6 +766,37 @@ public class QuoteTests
     public void Arguments_survive_windows_quoting(string arg, string quoted) => Assert.Equal(quoted, Detached.Quote(arg));
 }
 
+public class DnsTests
+{
+    [Theory]
+    [InlineData("AdGuard", "dns.adguard-dns.com")]
+    [InlineData("94.140.14.14", "dns.adguard-dns.com")]
+    [InlineData(" tls://abc123.d.adguard-dns.com ", "abc123.d.adguard-dns.com")]
+    [InlineData("automatic", "off")]
+    public void Understands_what_people_type(string text, string dns) => Assert.Equal(dns, DnsControl.Parse(text));
+
+    [Theory, InlineData(""), InlineData("192.168.0.2"), InlineData("https://dns.adguard-dns.com/dns-query"), InlineData("a.com; reboot"), InlineData("adgard")]
+    public void Refuses_other_text(string text) => Assert.Throws<HalkaException>(() => DnsControl.Parse(text));
+
+    [Fact]
+    public async Task Is_kept_for_the_next_start()
+    {
+        var paths = new HalkaPaths(Directory.CreateTempSubdirectory().FullName);
+        Assert.False(await new DnsControl(new EmulatorHost(paths)).SetAsync("quad9"));
+        Assert.Equal("dns.quad9.net", HalkaConfig.Load(paths).Dns);
+        (HalkaConfig.Load(paths) with { Image = "android-26;default;x86_64" }).Save(paths);
+        await Assert.ThrowsAsync<HalkaException>(() => new DnsControl(new EmulatorHost(paths)).SetAsync("google"));
+    }
+
+    [Fact]
+    public void Goes_back_to_what_was_set_before()
+    {
+        Assert.Equal("dns.google", DnsControl.Earlier("hostname\r\ndns.google\r\n"));
+        Assert.Equal("off", DnsControl.Earlier("null\nnull"));
+        Assert.Contains("private_dns_specifier dns.quad9.net", DeviceCommands.Dns("quad9"));
+    }
+}
+
 public class ProxyTests
 {
     [Theory]

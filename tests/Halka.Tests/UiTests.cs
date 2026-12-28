@@ -197,6 +197,21 @@ public class UiTests
         Assert.Equal("203.0.113.7:8080:me:secret", HalkaConfig.Load(vm.Paths).Proxy);
     });
 
+    [Fact]
+    public Task Dns_is_chosen_in_the_panel() => Render("dns", (vm, w) =>
+    {
+        vm.Phase = Phase.Off;
+        vm.TogglePanelCommand.Execute("sim");
+        vm.Dns = vm.DnsChoices.First(c => c.Label.StartsWith("AdGuard"));
+        Dispatcher.UIThread.RunJobs();
+        Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(w).OfType<Avalonia.Controls.ComboBox>().First(t => t.Name == "DnsBox").BringIntoView(new Avalonia.Rect(0, -40, 100, 340));
+    }, (vm, _) =>
+    {
+        Assert.False(vm.DnsIsOwn);
+        vm.Dns = vm.DnsChoices[^1];
+        Assert.True(vm.DnsIsOwn);
+    });
+
     [Theory, InlineData(0.4, 360, 800), InlineData(0.6, 540, 1200), InlineData(1.4, 720, 1600)]
     public void Streams_only_the_pixels_that_are_shown(double shown, int width, int height) =>
         Assert.Equal((width, height), MainWindow.ScaledFor(720, 1600, shown));
@@ -289,5 +304,14 @@ public class UiTests
         vm.Phase = Phase.Running;
         w.Show(new Frame(72, 128, Enumerable.Repeat((byte)120, 72 * 128 * 4).ToArray()));
         vm.Rotation = 1;
-    }, (_, w) => Assert.InRange((w.Width - 60) / w.Height, 2.2, 2.25));
+    }, (_, w) =>
+    {
+        Assert.InRange((w.Width - 60) / w.Height, 2.2, 2.25);
+        // The two groups of buttons must not lie on each other, however low the window is.
+        w.Height = w.MinHeight;
+        Dispatcher.UIThread.RunJobs();
+        var groups = w.FindControl<Avalonia.Controls.Grid>("Rail")!.Children;
+        Assert.True(groups[0].Bounds.Bottom <= groups[1].Bounds.Top, $"{groups[0].Bounds} {groups[1].Bounds}");
+        Assert.True(groups[1].Bounds.Bottom <= w.MinHeight);
+    });
 }
