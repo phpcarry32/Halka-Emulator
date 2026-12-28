@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 VERSION="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)"
 . store/identity.sh
-# The Store takes no version that begins with 0, so its first number is always one higher: Halka 0.3.18 is 1.3.18 there.
+# The Store takes no version that begins with 0, so its first number is always one higher: Halka 0.3.19 is 1.3.19 there.
 STORE_VERSION="$((${VERSION%%.*} + 1)).${VERSION#*.}"
 export MSYS2_ARG_CONV_EXCL='*'
 kits="$(ls -d "/c/Program Files (x86)/Windows Kits/10/bin/"10.*/x64 | sort -V | tail -n 1)"
