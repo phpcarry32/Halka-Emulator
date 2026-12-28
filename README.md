@@ -199,6 +199,8 @@ Halka asks once whether it may be counted. Until you say yes, nothing is sent. A
 address. There is no name, no account, no number that stays the same from day to day, and nothing from inside Android. Change it in Settings or with
 `halka usage off`. All of it is in [`UsageCount.cs`](src/Halka.Core/UsageCount.cs).
 
+Everything that Halka sends, and to whom, is on one page: [Privacy](PRIVACY.md).
+
 ## Where things are kept
 
 Everything Halka downloads or creates is in `.halka` in your user folder (`%USERPROFILE%\.halka` on Windows, `~/.halka` on a Mac). Set `HALKA_HOME` to use another folder.
