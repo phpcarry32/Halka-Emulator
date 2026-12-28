@@ -11,8 +11,7 @@ This is about Halka Emulator, the program, from the Microsoft Store or from GitH
 | The version of Halka, the main version of Windows or macOS, and the version of Android | Once a day, **only if you said yes** when Halka asked | [Aptabase](https://aptabase.com/legal/privacy), which works out the country and region from your internet address |
 | Requests for the list of Android versions and the files | When you look for or download an Android version | Google |
 | A request for the address, place and time zone of your proxy | Only if you use a proxy: when you set it while Android is on, and each time that phone starts, also with "Match the time zone" off | ipwho.is, ipapi.co or ipinfo.io, through that proxy |
-
-If you choose a DNS server for a phone, such as AdGuard, that service receives the names of the web addresses that the phone looks up. Halka does not choose one by itself.
+| The names of the web addresses that a phone looks up | Only if you choose a DNS server for that phone in Halka | The service you chose, for example AdGuard |
 | A look for a newer Halka | A few times a day, not in the copy from the Microsoft Store | GitHub |
 
 Like every website, these services see the internet address that the request comes from. Counting holds no name, no account and no number
