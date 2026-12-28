@@ -177,7 +177,7 @@ public class UiTests
     public Task Settings_panel_grows_the_window() => Render("settings", (vm, _) => { vm.Phase = Phase.Off; vm.TogglePanelCommand.Execute("settings"); },
         (vm, w) =>
         {
-            Assert.Equal((780 - 36) * 0.45 + 60 + 320, w.Width, 1.0); // the phone's own shape without the handle, the rail, the panel
+            Assert.Equal((780 - 36) * 0.45 + 60 + 304, w.Width, 1.0); // the phone's own shape without the handle, the rail, the panel
             Assert.Matches(@"^Halka \d+\.\d+\.\d+$", vm.Updater.Version);
         });
 
@@ -253,12 +253,12 @@ public class UiTests
         var width = w.Width;
         vm.TogglePanelCommand.Execute("tools");
         Dispatcher.UIThread.RunJobs();
-        Assert.True(w.Width < width + 320); // not grown beyond the screen
+        Assert.True(w.Width < width + 304); // not grown beyond the screen
         w.WindowState = WindowState.Normal;
     }, (_, w) =>
     {
         var stage = w.FindControl<Border>("Stage")!.Bounds;
-        Assert.Equal(w.Width - 380, stage.Width, 1.0);
+        Assert.Equal(w.Width - 364, stage.Width, 1.0);
         Assert.Equal(0.45, stage.Width / stage.Height, 0.01);
     });
 
@@ -327,11 +327,11 @@ public class UiTests
         var stage = w.FindControl<Border>("Stage")!.Bounds;
         Assert.Equal(shape, stage.Width / stage.Height, 0.01);
         // On a slow machine the window may already have settled by itself, so its size is read, not assumed.
-        Assert.True(stage.Width <= w.Width - 380 + 1 && stage.Height <= w.Height + 1);
+        Assert.True(stage.Width <= w.Width - 364 + 1 && stage.Height <= w.Height + 1);
         if (turned) return;
         w.Settle();
         Dispatcher.UIThread.RunJobs();
-        Assert.Equal((w.Height - 36) * shape, w.Width - 380, 1.0);
+        Assert.Equal((w.Height - 36) * shape, w.Width - 364, 1.0);
         Assert.Equal(w.Height - 36, w.FindControl<Border>("Stage")!.Bounds.Height, 1.0);
     });
 

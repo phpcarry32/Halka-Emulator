@@ -839,7 +839,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private Choice[] _coreChoices = CoreCounts;
     [ObservableProperty] private Choice? _ram;
     [ObservableProperty] private Choice? _cores;
-    [ObservableProperty] private Choice? _gpu;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsWithoutGpu))] private Choice? _gpu;
+    public bool IsWithoutGpu => Gpu?.Value == "swiftshader_indirect";
     bool _building;
 
     void BuildChoices()

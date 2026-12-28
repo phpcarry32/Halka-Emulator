@@ -19,7 +19,7 @@ namespace Halka.App;
 public partial class MainWindow : Window
 {
     const double Edge = 5;
-    const double PanelWidth = 320, RailWidth = 60, HandleHeight = 36;
+    const double PanelWidth = 304, RailWidth = 60, HandleHeight = 36;
     ScreenClient? _screen;
     WriteableBitmap? _bitmap;
     bool _touching, _closing, _swallowText;

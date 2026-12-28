@@ -7,11 +7,18 @@
     <StaticResource x:Key="ComboBoxBorderBrushDisabled" ResourceKey="Line" />
     <StaticResource x:Key="ButtonBackgroundDisabled" ResourceKey="Line" />
     <StaticResource x:Key="RepeatButtonBackgroundDisabled" ResourceKey="Hover" />
+    <!-- Small and light, so that a panel fits beside the phone without scrolling. -->
+    <x:Double x:Key="ControlContentThemeFontSize">12.5</x:Double>
+    <x:Double x:Key="TextControlThemeMinHeight">30</x:Double>
+    <x:Double x:Key="ComboBoxMinHeight">30</x:Double>
+    <GridLength x:Key="SliderPreContentMargin">3</GridLength>
+    <GridLength x:Key="SliderPostContentMargin">3</GridLength>
+    <x:Double x:Key="SliderHorizontalHeight">26</x:Double>
   </Styles.Resources>
 
   <Style Selector="Window">
     <Setter Property="FontFamily" Value="{StaticResource Ui}" />
-    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontSize" Value="12.5" />
     <Setter Property="Foreground" Value="{StaticResource Ink}" />
   </Style>
 
@@ -83,15 +90,15 @@
   </Style>
 
   <Style Selector="Button.main">
-    <Setter Property="Height" Value="46" />
-    <Setter Property="CornerRadius" Value="23" />
+    <Setter Property="Height" Value="38" />
+    <Setter Property="CornerRadius" Value="19" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="Background" Value="{StaticResource Ink}" />
     <Setter Property="Foreground" Value="White" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="FontSize" Value="15" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="FontSize" Value="13.5" />
   </Style>
   <Style Selector="Button.main:pointerover /template/ ContentPresenter">
     <Setter Property="Background" Value="{StaticResource RailHover}" />
@@ -124,15 +131,15 @@
   </Style>
 
   <Style Selector="Button.tile">
-    <Setter Property="Height" Value="76" />
-    <Setter Property="Padding" Value="4,0" />
-    <Setter Property="CornerRadius" Value="20" />
+    <Setter Property="Height" Value="54" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="CornerRadius" Value="14" />
     <Setter Property="Background" Value="{StaticResource Hover}" />
     <Setter Property="Foreground" Value="{StaticResource Ink}" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
-    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontSize" Value="11" />
   </Style>
   <Style Selector="Button.tile:pointerover /template/ ContentPresenter">
     <Setter Property="Background" Value="{StaticResource Line}" />
@@ -145,8 +152,9 @@
   </Style>
 
   <Style Selector="Button.act">
-    <Setter Property="Height" Value="36" />
-    <Setter Property="Padding" Value="14,0" />
+    <Setter Property="Height" Value="30" />
+    <Setter Property="CornerRadius" Value="15" />
+    <Setter Property="Padding" Value="12,0" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="Background" Value="{StaticResource Ink}" />
     <Setter Property="Foreground" Value="White" />
@@ -179,8 +187,8 @@
     <Setter Property="Background" Value="#96301B" />
   </Style>
   <Style Selector="Button.paper">
-    <Setter Property="Width" Value="32" />
-    <Setter Property="Height" Value="32" />
+    <Setter Property="Width" Value="28" />
+    <Setter Property="Height" Value="28" />
     <Setter Property="Padding" Value="0" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{StaticResource Ink}" />
@@ -198,31 +206,52 @@
   </Style>
 
   <Style Selector="TextBlock.h">
-    <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="FontSize" Value="15" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style Selector="TextBlock.note">
     <Setter Property="Foreground" Value="{StaticResource Muted}" />
-    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="LineHeight" Value="16" />
     <Setter Property="TextWrapping" Value="Wrap" />
   </Style>
   <Style Selector="TextBox">
     <!-- The theme draws it half see-through; from black that is still a readable grey. -->
     <Setter Property="PlaceholderForeground" Value="Black" />
-    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Padding" Value="10,4" />
     <Setter Property="BorderBrush" Value="{StaticResource Line}" />
     <Setter Property="Background" Value="White" />
-    <Setter Property="MinHeight" Value="36" />
+    <Setter Property="MinHeight" Value="30" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
   <Style Selector="NumericUpDown">
     <Setter Property="BorderBrush" Value="{StaticResource Line}" />
   </Style>
   <Style Selector="ComboBox">
-    <Setter Property="CornerRadius" Value="12" />
-    <Setter Property="MinHeight" Value="38" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Padding" Value="10,2,0,2" />
+    <Setter Property="MinHeight" Value="30" />
     <Setter Property="BorderBrush" Value="{StaticResource Line}" />
     <Setter Property="Background" Value="White" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="ComboBoxItem">
+    <Setter Property="Padding" Value="10,4" />
+  </Style>
+  <Style Selector="CheckBox">
+    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="Padding" Value="8,0,0,0" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="CheckBox /template/ Grid Grid">
+    <Setter Property="Height" Value="26" />
+  </Style>
+  <!-- A thin line keeps the parts of a panel apart; empty space would need more room. -->
+  <Style Selector="Border.part">
+    <Setter Property="Height" Value="1" />
+    <Setter Property="Margin" Value="0,3" />
+    <Setter Property="Background" Value="{StaticResource Line}" />
   </Style>
 </Styles>
