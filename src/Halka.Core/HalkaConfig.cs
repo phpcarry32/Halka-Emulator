@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0. The license (section 4) requires keeping this notice and the NOTICE file.
 
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace Halka.Core;
@@ -56,12 +57,15 @@ public sealed record HalkaConfig
         if (!File.Exists(paths.ConfigFile)) return DefaultsForThisPc();
         try
         {
-            var c = JsonSerializer.Deserialize(File.ReadAllText(paths.ConfigFile), HalkaJson.Default.HalkaConfig)
-                    ?? DefaultsForThisPc();
+            // A file from an older version lacks the newer settings. Left alone they would be read as "no" or nothing, not as the default.
+            var all = JsonSerializer.SerializeToNode(new HalkaConfig(), HalkaJson.Default.HalkaConfig)!.AsObject();
+            foreach (var (k, v) in JsonNode.Parse(File.ReadAllText(paths.ConfigFile)) as JsonObject ?? []) all[k] = v?.DeepClone();
+            var c = all.Deserialize(HalkaJson.Default.HalkaConfig)!;
+            if (!GpuModes.Contains(c.Gpu)) c = c with { Gpu = "host" };
             var d = DefaultsForThisPc();
             return c with { Image = AndroidImage.IsValid(c.Image) ? c.Image : AndroidImage.Original, RamMb = Math.Max(c.RamMb, MinRamMb), Cores = c.Cores == 0 ? d.Cores : c.Cores };
         }
-        catch (JsonException e)
+        catch (Exception e) when (e is JsonException or ArgumentException)
         {
             throw new HalkaException($"Settings file is damaged: {paths.ConfigFile} ({e.Message}). Fix or delete it.");
         }

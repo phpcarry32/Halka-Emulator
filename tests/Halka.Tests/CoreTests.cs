@@ -156,6 +156,12 @@ public class ConfigTests
         Assert.Equal((3072, false), (c.RamMb, c.Watchdog));
         Assert.Throws<HalkaException>(() => c.With("ram", "10"));
         Assert.Throws<HalkaException>(() => c.With("gpu", "magic"));
+        // A settings file from an older version has fewer lines. What is missing keeps its default.
+        var old = new HalkaPaths(Directory.CreateTempSubdirectory("halka").FullName);
+        Directory.CreateDirectory(Path.GetDirectoryName(old.ConfigFile)!);
+        File.WriteAllText(old.ConfigFile, """{ "ramMb": 3072, "quickBoot": false }""");
+        var read = HalkaConfig.Load(old);
+        Assert.Equal((3072, "host", true, false, true, 720), (read.RamMb, read.Gpu, read.Watchdog, read.QuickBoot, read.ProxyWebRtc, read.Width));
         var args = string.Join(' ', EmulatorHost.BuildArgs("halka", c.With("gpu", "host-no-vulkan"), 5554, 8554, true));
         Assert.Contains("-gpu host -", args);
         Assert.Contains("-feature -Vulkan", args);

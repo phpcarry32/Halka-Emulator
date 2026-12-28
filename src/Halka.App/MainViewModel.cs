@@ -150,6 +150,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         try { await work(); }
         catch (OperationCanceledException) { }
         catch (HalkaException e) { Say(e.Message, true); }
+        catch (InvalidDataException) { Say(L["badFile"], true); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or HttpRequestException)
         { Say($"{L["failed"]}: {e.Message}", true); }
     }

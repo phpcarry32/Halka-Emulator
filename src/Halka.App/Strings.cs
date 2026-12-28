@@ -49,7 +49,7 @@ public sealed class Strings
         ["net.full"] = "Full speed", ["net.5g"] = "5G", ["net.4g"] = "4G", ["net.3g"] = "3G", ["net.edge"] = "EDGE", ["net.2g"] = "2G", ["net.off"] = "No connection",
         ["ram"] = "RAM for Android", ["cores"] = "Processor cores", ["gpu"] = "Graphics", ["watchdog"] = "Restart by itself if it hangs",
         ["quickboot"] = "Quick start (snapshot)", ["nextStart"] = "Takes effect the next time you start.",
-        ["gpu.host"] = OperatingSystem.IsMacOS() ? "Mac's GPU" : "PC's GPU", ["gpu.host-no-vulkan"] = (OperatingSystem.IsMacOS() ? "Mac's GPU" : "PC's GPU") + ", if Chrome stays black", ["gpu.auto"] = "Automatic", ["gpu.swiftshader_indirect"] = "Without GPU",
+        ["gpu.host"] = OperatingSystem.IsMacOS() ? "Mac's GPU" : "PC's GPU", ["gpu.host-no-vulkan"] = (OperatingSystem.IsMacOS() ? "Mac's GPU" : "PC's GPU") + ", if Chrome stays black", ["gpu.auto"] = "Automatic", ["badFile"] = "The file is damaged, or is not what its name says.", ["gpu.swiftshader_indirect"] = "Without GPU",
         ["devices"] = "Devices", ["tools"] = "Tools",
         ["devicesNote"] = "Clone a device to copy its apps and data. Stop it first.",
         ["newDevice"] = "New device", ["version"] = "Android version", ["showAll"] = "Show betas and special builds",

@@ -33,6 +33,22 @@ public class LiveTests
         await c.TouchAsync(at[0], at[1], false, ct: cts.Token);
     }
 
+    [Fact]
+    public async Task Keys_held_together_reach_Android()
+    {
+        if (!On) return;
+        var paths = new HalkaPaths();
+        var host = new EmulatorHost(paths);
+        var run = host.Current();
+        Assert.NotNull(run);
+        using var c = new ScreenClient(run.GrpcPort, Discovery.Token(paths, run.GrpcPort));
+        var seen = host.ShellAsync("timeout 15 getevent -l; true", timeout: TimeSpan.FromSeconds(60));
+        while (!seen.IsCompleted) { await Task.Delay(1500); await c.KeyAsync("Ctrl+A"); }
+        var text = await seen;
+        var (ctrl, letter) = (text.IndexOf("KEY_LEFTCTRL", StringComparison.Ordinal), text.IndexOf("KEY_A ", StringComparison.Ordinal));
+        Assert.True(ctrl >= 0 && letter > ctrl, text.Length > 1500 ? text[..1500] : text);
+    }
+
     /// <summary>On some PCs the engine stops reporting new pictures. The window must still follow what Android shows.</summary>
     [Fact]
     public async Task Picture_moves_even_when_the_engine_does_not_report_it()

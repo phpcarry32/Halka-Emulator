@@ -222,7 +222,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
 
     public async Task StopAsync(CancellationToken ct = default)
     {
-        if (Current() is not { } r) { File.Delete(paths.RunFile); return; }
+        if (Current() is not { } r) { Forget(); return; }
         // Android keeps new files in memory for a while. Written out first, they survive whatever happens next.
         // Without this only the quick-start snapshot holds them, and a clone or a fresh start would find empty files.
         var wasUp = false;
@@ -262,7 +262,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
             try { p.Kill(entireProcessTree: true); p.WaitForExit(5000); }
             catch (Exception e) when (e is InvalidOperationException or Win32Exception) { }
         }
-        File.Delete(paths.RunFile);
+        Forget();
     }
 
     public async Task<ShellResult> AdbAsync(RunInfo r, TimeSpan timeout, CancellationToken ct, params string[] args)
@@ -513,7 +513,12 @@ public sealed class EmulatorHost(HalkaPaths paths)
         catch (Exception e) when (e is ArgumentException or InvalidOperationException or Win32Exception) { return 0; }
     }
 
-    RunInfo Need() => Current() ?? throw new HalkaException("The emulator is not running. Run: halka start");
+    RunInfo Need() => Current() ?? throw new HalkaException($"The emulator is not running. Run: {Command} start");
+
+    /// <summary>The command for this device, so that following an advice does not start another one.</summary>
+    string Command => paths.Device == HalkaPaths.DefaultDevice ? "halka" : $"halka -d {paths.Device}";
+
+    void Forget() { if (File.Exists(paths.RunFile)) File.Delete(paths.RunFile); }
 
     public async Task ConsoleAsync(CancellationToken ct = default, params string[] commands)
     {
@@ -558,7 +563,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
                 silent = Current() is { } r && await IsBootedAsync(r, ct) ? 0 : silent + 1;
                 if (silent < 4) continue;
                 p.Kill(true);
-                throw new HalkaException("Android stopped answering, so the file was not copied. Run: halka stop, then: halka start");
+                throw new HalkaException($"Android stopped answering, so the file was not copied. Run: {Command} stop, then: {Command} start");
             }
             await exit;
         }
@@ -728,7 +733,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
                 if (WasStopped) return;
                 continue;
             }
-            if (r is null && SwitchedOff(LogTail(6))) { File.Delete(paths.RunFile); return; }
+            if (r is null && SwitchedOff(LogTail(6))) { Forget(); return; }
             var alive = r is null ? false : await IsAliveAsync(r, ct);
             if (alive is null)
             {
@@ -749,7 +754,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
             if (WasStopped) return;
             if (action == WatchdogAction.Restart)
             {
-                if (r is not null) Kill(r); else File.Delete(paths.RunFile);
+                if (r is not null) Kill(r); else Forget();
                 Start(HalkaConfig.Load(paths), embedded);
             }
             onAction(action);
