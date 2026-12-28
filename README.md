@@ -19,7 +19,7 @@
 
 </div>
 
-Halka Emulator is a free, open-source Android emulator for Windows PCs and Macs. It runs Google's official Android system images on Google's own
+Halka Emulator is a free, open-source Android emulator for Windows PCs. It runs Google's official Android system images on Google's own
 Android Emulator engine, in a small borderless window, and you do not need Android Studio. It is made for trying apps, running several Android
 phones side by side, and automating Android from the command line.
 
