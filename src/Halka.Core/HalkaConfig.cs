@@ -75,6 +75,24 @@ public sealed record HalkaConfig
     public void Save(HalkaPaths paths) => AtomicFile.Write(paths.ConfigFile,
         JsonSerializer.Serialize(this, HalkaJson.Default.HalkaConfig));
 
+    /// <summary>Changes the settings as they are on the disk now. The window and the terminal take turns, or one would undo what the other just saved.</summary>
+    public static HalkaConfig Change(HalkaPaths paths, Func<HalkaConfig, HalkaConfig> change)
+    {
+        Directory.CreateDirectory(paths.RunDir);
+        using var turn = WaitForTurn(Path.Combine(paths.RunDir, paths.Device + ".config.lock"));
+        var now = Load(paths);
+        var next = change(now);
+        if (next != now || !File.Exists(paths.ConfigFile)) next.Save(paths);
+        return next;
+    }
+
+    static FileStream WaitForTurn(string file)
+    {
+        for (var i = 0; ; i++)
+            try { return new FileStream(file, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException) when (i < 250) { Thread.Sleep(20); }
+    }
+
     public static readonly string[] Keys =
         ["ram", "cores", "width", "height", "density", "gpu", "watchdog", "quickboot"];
 
@@ -120,9 +138,14 @@ public static class AtomicFile
     public static void Write(string path, string text)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var tmp = path + ".tmp";
-        File.WriteAllText(tmp, text);
-        File.Move(tmp, path, overwrite: true);
+        // A name of its own: the window and the terminal may write the same file at the same moment.
+        var tmp = $"{path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllText(tmp, text);
+            File.Move(tmp, path, overwrite: true);
+        }
+        catch { File.Delete(tmp); throw; }
     }
 }
 

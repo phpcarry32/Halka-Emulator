@@ -28,7 +28,7 @@
        <Panel>
           <Viewbox Stretch="Uniform" IsVisible="{Binding IsLive}">
             <LayoutTransformControl Name="Turner">
-              <Image Name="Screen" Focusable="True" AutomationProperties.Name="{Binding Headline}" Width="{Binding Config.Width}" Height="{Binding Config.Height}" Stretch="Fill" />
+              <Image Name="Screen" Focusable="True" AutomationProperties.Name="{Binding Headline}" Width="{Binding ScreenWidth}" Height="{Binding ScreenHeight}" Stretch="Fill" />
             </LayoutTransformControl>
           </Viewbox>
 

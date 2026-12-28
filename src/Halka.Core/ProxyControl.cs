@@ -23,10 +23,12 @@ public sealed class ProxyControl(EmulatorHost host)
     public async Task<ProxyExit?> SetAsync(string? proxy, bool timeZone, bool webRtc, CancellationToken ct = default)
     {
         if (proxy is not null) ProxySpec.Parse(proxy);
-        var c = HalkaConfig.Load(host.Paths);
-        // Android keeps the proxy through a stop, so one that is removed while the phone is off has to go at the next start.
-        if (proxy is null && c.Proxy is not null && Directory.Exists(host.Paths.AvdDir)) File.WriteAllText(host.Paths.ProxyRemovedFile, "");
-        (c with { Proxy = proxy, ProxyTimeZone = timeZone, ProxyWebRtc = webRtc }).Save(host.Paths);
+        HalkaConfig.Change(host.Paths, c =>
+        {
+            // Android keeps the proxy through a stop, so one that is removed while the phone is off has to go at the next start.
+            if (proxy is null && c.Proxy is not null && Directory.Exists(host.Paths.AvdDir)) File.WriteAllText(host.Paths.ProxyRemovedFile, "");
+            return c with { Proxy = proxy, ProxyTimeZone = timeZone, ProxyWebRtc = webRtc };
+        });
         if (host.Current() is null) return null;
         if (proxy is not null) return await ApplyAsync(ct);
         await ClearAsync(ct);
@@ -63,9 +65,18 @@ public sealed class ProxyControl(EmulatorHost host)
         // First of all, so that nothing is sent from the PC's own address if a later step fails.
         await host.ShellAsync(DeviceCommands.Proxy($"10.0.2.2:{port}"), ct);
         await host.ShellAsync(DeviceCommands.WebRtc(c.ProxyWebRtc), ct);
+        if (await WasRemovedAsync(ct)) return null;
         var exit = await LookUpAsync(port, ct);
         if (c.ProxyTimeZone) await host.ShellAsync(DeviceCommands.TimeZone(exit.TimeZone), ct);
-        return exit;
+        return await WasRemovedAsync(ct) ? null : exit;
+    }
+
+    /// <summary>Removed in the window or the terminal while it was being set up here: Android would keep it, and find nothing on the internet.</summary>
+    async Task<bool> WasRemovedAsync(CancellationToken ct)
+    {
+        if (HalkaConfig.Load(host.Paths).Proxy is not null) return false;
+        await ClearAsync(ct);
+        return true;
     }
 
     /// <summary>Starts the proxy's process again if it is gone, and points Android to it. Costs next to nothing while all is well.</summary>
@@ -74,6 +85,7 @@ public sealed class ProxyControl(EmulatorHost host)
         if (HalkaConfig.Load(host.Paths).Proxy is null || !File.Exists(PortFile) || await FindRelayAsync(ct) is not null) return;
         var port = await EnsureRelayAsync(ct);
         await host.ShellAsync(DeviceCommands.Proxy($"10.0.2.2:{port}"), ct);
+        await WasRemovedAsync(ct);
     }
 
     public static string LocalZone()

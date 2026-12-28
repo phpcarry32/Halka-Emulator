@@ -114,7 +114,7 @@ public sealed partial class DnsControl(EmulatorHost host)
     }
 
     // Read again each time: another setting may have changed while a server was tried.
-    void Save(string dns) => (HalkaConfig.Load(host.Paths) with { Dns = dns }).Save(host.Paths);
+    void Save(string dns) => HalkaConfig.Change(host.Paths, c => c with { Dns = dns });
 
     /// <summary>The window, the terminal and a start must not change it at the same moment.</summary>
     async Task<FileStream> WaitForTurnAsync(CancellationToken ct)

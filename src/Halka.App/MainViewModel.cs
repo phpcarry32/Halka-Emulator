@@ -78,7 +78,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     void OnFleetChanged() => Dispatcher.UIThread.Post(() => { RefreshDevices(); RefreshMacros(); OnPropertyChanged(nameof(Sync)); });
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(Facts), nameof(Headline), nameof(RamGb), nameof(Watchdog), nameof(QuickBoot), nameof(CanRemoveProxy))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Facts), nameof(Headline), nameof(RamGb), nameof(Watchdog), nameof(QuickBoot), nameof(CanRemoveProxy), nameof(ScreenWidth), nameof(ScreenHeight))]
     private HalkaConfig _config;
 
     [ObservableProperty]
@@ -280,8 +280,18 @@ public partial class MainViewModel : ObservableObject, IDisposable
         // What went wrong before is over; if it happens again it is said again.
         if (HasError) Notice = null;
         ReadConfig();
-        await AttachAsync(await Task.Run(() => _host.Start(Config, embedded: true)));
+        // Shown as starting from the first moment: it can be stopped, a second start waits for nothing, and a closed window leaves no phone behind.
+        Phase = Phase.Booting;
+        _begun = Environment.TickCount64;
+        var launch = Task.Run(() => _host.Start(Config, embedded: true));
+        _launch = launch;
+        RunInfo run;
+        try { run = await launch; }
+        catch { if (Phase == Phase.Booting) Phase = Phase.Off; throw; }
+        if (Phase == Phase.Booting) await AttachAsync(run);
     }
+    Task _launch = Task.CompletedTask;
+    long _begun = -1000;
 
     /// <summary>The settings may have been changed from the terminal since this window opened.</summary>
     void ReadConfig()
@@ -290,11 +300,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
         ShowConfig();
     }
 
-    [RelayCommand]
+    // The start lasts until Android is up, and it must be possible to stop it before that.
+    [RelayCommand(AllowConcurrentExecutions = true)]
     Task TogglePower() => Try(async () =>
     {
         if (Phase == Phase.Off) await StartNowAsync();
-        else if (IsLive) await ShutDownAsync();
+        // The second half of a double click is no wish to stop.
+        else if (IsLive && Environment.TickCount64 - _begun > 600) await ShutDownAsync();
     });
 
     volatile bool _inUse = true;
@@ -308,7 +320,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         Phase = Phase.Stopping;
         EndSession();
-        try { await _host.StopAsync(); }
+        try
+        {
+            // An engine that is only just being started could not be found yet.
+            await Task.WhenAny(_launch);
+            await _host.StopAsync();
+        }
         finally { Phase = Phase.Off; _fleet.NotifyChanged(); }
     }
 
@@ -327,6 +344,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         _session?.Cancel();
         _session = null;
+        RunningScreen = null;
         MemoryBytes = 0;
         IsRecordingScreen = false;
         KeyStep = 0;
@@ -339,6 +357,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     async Task AttachAsync(RunInfo r)
     {
         Phase = Phase.Booting;
+        RunningScreen = r.ScreenOr(Config);
         var session = _session = new();
         var ct = session.Token;
         Connected?.Invoke(r, ct);
@@ -346,7 +365,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _fleet.NotifyChanged();
         try
         {
-            await _host.WaitBootAsync(r, WatchdogPolicy.BootLimit, ct);
+            r = await _host.WaitBootAsync(r, WatchdogPolicy.BootLimit, ct);
             // Turned off in the very last moment of the start: it must not come back as "running".
             ct.ThrowIfCancellationRequested();
             Phase = Phase.Running;
@@ -379,10 +398,17 @@ public partial class MainViewModel : ObservableObject, IDisposable
         Say(L["restarted"]);
         if (_host.Current() is not { } again) return;
         Phase = Phase.Booting;
+        RunningScreen = again.ScreenOr(Config);
         Disconnected?.Invoke();
         Connected?.Invoke(again, session.Token);
         _ = Try(async () => { await _host.WaitBootAsync(again, WatchdogPolicy.BootLimit, session.Token); session.Token.ThrowIfCancellationRequested(); Phase = Phase.Running; });
     }
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ScreenWidth), nameof(ScreenHeight))] private (int Width, int Height)? _runningScreen;
+    /// <summary>Of the phone that runs. A size changed in the settings meanwhile would send every touch to a wrong place.</summary>
+    public (int Width, int Height) ScreenSize => RunningScreen ?? (Config.Width, Config.Height);
+    public double ScreenWidth => ScreenSize.Width;
+    public double ScreenHeight => ScreenSize.Height;
 
     /// <summary>0 to 3 quarter turns, as Android reports them. Apps such as games turn the screen on their own.</summary>
     [ObservableProperty] private int _rotation;
@@ -411,11 +437,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
         var gone = 0;
         while (!ct.IsCancellationRequested)
         {
-            var m = await Task.Run(_host.MemoryBytes, CancellationToken.None);
+            var (m, run) = await Task.Run(() => (_host.MemoryBytes(), _host.Current()), CancellationToken.None);
             if (ct.IsCancellationRequested) return;
+            // It may have been started again from elsewhere, with new settings.
+            if (run is { Width: > 0 }) RunningScreen = run.ScreenOr(Config);
             MemoryBytes = m;
             // Stopped from the terminal, or gone with nobody watching it: show that it is off. A restart takes a moment, so look more than once.
-            gone = IsRunning && _host.Current() is null && (!Config.Watchdog || _host.WasStopped) ? gone + 1 : 0;
+            gone = IsRunning && run is null && (!Config.Watchdog || _host.WasStopped) ? gone + 1 : 0;
             if (gone == 3) { EndSession(); Phase = Phase.Off; _fleet.NotifyChanged(); return; }
             try { await Task.Delay(2000, ct); } catch (OperationCanceledException) { return; }
         }
@@ -600,7 +628,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                     while (_input.Reader.TryPeek(out var next) && next.Event?.Text is { } more && _input.Reader.TryRead(out _)) letters += more;
                     await PasteAsync(c, letters!);
                 }
-                else await e.SendAsync(c, Config.Width, Config.Height);
+                else await e.SendAsync(c, ScreenSize.Width, ScreenSize.Height);
             }
             catch (Exception) { }
         }
@@ -883,10 +911,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             // Other settings and the proxy may have been changed from the terminal meanwhile; only this one is touched.
-            var now = HalkaConfig.Load(_host.Paths);
-            var next = now.With(key, value);
-            if (next != now) next.Save(_host.Paths);
-            Config = next;
+            Config = HalkaConfig.Change(_host.Paths, now => now.With(key, value));
         }
         catch (Exception e) when (e is HalkaException or IOException or UnauthorizedAccessException) { Say(e.Message, true); }
     }

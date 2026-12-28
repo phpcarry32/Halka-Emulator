@@ -69,6 +69,23 @@ sealed class FakePhone : IDisposable
 
     public int Engine => _engine!.Id;
 
+    /// <summary>What Android says when it is up. The clock can be made to stand still.</summary>
+    public const string Up = "case \"$*\" in *halka-ready*) echo ready; exit;; *uptime*) date +%s.%N; exit;; *mCurrentFocus*) echo 'mCurrentFocus=Window{1 u0 home}'; exit;; esac";
+
+    /// <summary>From now on Halka itself can start an engine, which notes each start and ends after some seconds.</summary>
+    public void LetStart(int seconds)
+    {
+        TurnOff();
+        File.Delete(Paths.RunFile);
+        const string image = "android-34;default;x86_64";
+        Directory.CreateDirectory(Paths.ImageFolder(image));
+        File.WriteAllText(Path.Combine(Paths.ImageFolder(image), "system.img"), "");
+        HalkaConfig.Change(Paths, c => c with { Image = image });
+        Script(Paths.EmulatorExe, $"echo x >> \"$(dirname \"$0\")/starts\"; sleep {seconds}; true");
+    }
+
+    public int Starts => File.Exists(Path.Combine(Path.GetDirectoryName(Paths.EmulatorExe)!, "starts")) ? File.ReadAllLines(Path.Combine(Path.GetDirectoryName(Paths.EmulatorExe)!, "starts")).Length : 0;
+
     /// <summary>Shell text that runs inside adb before each command. "$*" is that command.</summary>
     public void Hook(string? text)
     {

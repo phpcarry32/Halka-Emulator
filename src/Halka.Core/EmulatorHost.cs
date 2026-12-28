@@ -10,8 +10,12 @@ using System.Text.Json;
 
 namespace Halka.Core;
 
-public sealed record RunInfo(int Pid, int ConsolePort, int GrpcPort, DateTimeOffset StartedAt, bool Hidden = true)
+public sealed record RunInfo(int Pid, int ConsolePort, int GrpcPort, DateTimeOffset StartedAt, bool Hidden = true,
+    int Width = 0, int Height = 0)
 {
+    /// <summary>The screen it was started with. The settings may have been changed since, and count from the next start.</summary>
+    public (int Width, int Height) ScreenOr(HalkaConfig c) => Width > 0 && Height > 0 ? (Width, Height) : (c.Width, c.Height);
+
     public string Serial => $"emulator-{ConsolePort}";
 }
 
@@ -72,7 +76,13 @@ public sealed class EmulatorHost(HalkaPaths paths)
         if (!File.Exists(paths.RunFile)) return null;
         try
         {
-            var r = JsonSerializer.Deserialize(File.ReadAllText(paths.RunFile), HalkaJson.Default.RunInfo);
+            string text;
+            // Whoever stops the phone, here or in the terminal, removes the file, and that can be at this very moment.
+            for (var i = 0; ; i++)
+                try { text = File.ReadAllText(paths.RunFile); break; }
+                catch (FileNotFoundException) { return null; }
+                catch (Exception e) when (i < 5 && e is (IOException or UnauthorizedAccessException)) { Thread.Sleep(20); }
+            var r = JsonSerializer.Deserialize(text, HalkaJson.Default.RunInfo);
             return r is not null && FindProcess(r) is { } p ? Dispose(p, r) : null;
         }
         catch (JsonException) { return null; }
@@ -112,7 +122,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
         var file = Path.Combine(paths.RunDir, "start.lock");
         for (var i = 0; ; i++)
             try { return new FileStream(file, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
-            catch (IOException) when (i < 100) { Thread.Sleep(50); }
+            catch (IOException) when (i < 400) { Thread.Sleep(50); }
     }
 
     /// <param name="again">Starts Android from the beginning on the ports of this earlier run, instead of from the quick-start snapshot.</param>
@@ -121,15 +131,17 @@ public sealed class EmulatorHost(HalkaPaths paths)
         if (!paths.HasImage(config.Image))
             throw new HalkaException($"{AndroidImage.TitleOf(config.Image ?? "")} is not installed yet. Run: halka {(paths.Device == HalkaPaths.DefaultDevice ? "" : $"-d {paths.Device} ")}setup");
         if (Current() is { } running) return running;
+        Directory.CreateDirectory(paths.RunDir);
+        // Two starts at the same moment must not choose the same ports.
+        using var turn = WaitForTurn();
+        // The window and the terminal may both have been asked to start this phone. A second engine would end at once, and the first would be lost.
+        if (Current() is { } meanwhile) return meanwhile;
         PcMemory.Require(paths, config);
         // Android's data grows while it runs; a full disk would damage it.
         if (new DriveInfo(paths.Home).AvailableFreeSpace < 3L << 30)
             throw new HalkaException("Less than 3 GB of disk space is free. Free some space first, so that Android's data stays safe.");
         Avd.Write(paths, config);
-        Directory.CreateDirectory(paths.RunDir);
         Directory.CreateDirectory(Path.GetDirectoryName(paths.LogFile)!);
-        // Two starts at the same moment must not choose the same ports.
-        using var turn = WaitForTurn();
         EnsureAdbKey();
         var busy = BusyPorts();
         foreach (var other in new DeviceManager(paths).List())
@@ -137,11 +149,12 @@ public sealed class EmulatorHost(HalkaPaths paths)
         var (console, grpc) = again is null ? PickPorts(busy) : (again.ConsolePort, again.GrpcPort);
         if (config.EngineGpu == "host") GraphicsCard.PreferFast(paths.EmulatorExe);
         File.Delete(paths.WrittenFile);
-        var fresh = again is not null || MustStartFresh || SettingsChanged(config);
+        // Without quick start Android always begins from its disk, which takes longer than a quick start may.
+        var fresh = again is not null || MustStartFresh || !config.QuickBoot || SettingsChanged(config);
         AtomicFile.Write(paths.OpenFile, fresh ? Fresh : Quick);
         AtomicFile.Write(paths.StartedWithFile, SnapshotNeeds(config));
         using var p = Detached.Start(paths.EmulatorExe, BuildArgs(paths.Device, config, console, grpc, embedded, fresh), Env, paths.LogFile);
-        var info = new RunInfo(p.Id, console, grpc, new DateTimeOffset(p.StartTime.ToUniversalTime()), embedded);
+        var info = new RunInfo(p.Id, console, grpc, new DateTimeOffset(p.StartTime.ToUniversalTime()), embedded, config.Width, config.Height);
         AtomicFile.Write(paths.RunFile, JsonSerializer.Serialize(info, HalkaJson.Default.RunInfo));
         return info;
     }
@@ -351,11 +364,14 @@ public sealed class EmulatorHost(HalkaPaths paths)
         List<string> trouble = [];
         // The proxy comes first, so that little is sent from the PC's own address.
         try { var proxy = new ProxyControl(this); if (loaded) await proxy.DropOldAsync(ct); await proxy.ApplyAsync(ct); }
-        catch (HalkaException e) { trouble.Add(e.Message); }
+        catch (Exception e) when (IsTrouble(e)) { trouble.Add(e.Message); }
         try { var dns = new DnsControl(this); if (await dns.ApplyAsync(ct)) await dns.TestAsync(ct); }
-        catch (HalkaException e) { trouble.Add(e.Message); }
+        catch (Exception e) when (IsTrouble(e)) { trouble.Add(e.Message); }
         return trouble.Count == 0 ? null : string.Join('\n', trouble);
     }
+
+    /// <summary>A file that is locked or a program that does not start is no reason to give up a phone that runs.</summary>
+    static bool IsTrouble(Exception e) => e is HalkaException or IOException or UnauthorizedAccessException or Win32Exception;
 
     public async Task<bool> IsUpAsync(CancellationToken ct = default) => Current() is { } r && await IsBootedAsync(r, ct);
 
@@ -372,6 +388,9 @@ public sealed class EmulatorHost(HalkaPaths paths)
         var clock = Stopwatch.StartNew();
         var nudge = TimeSpan.FromSeconds(20);
         var canRestart = true;
+        // Halka also comes here when it finds a phone again that has been on for long, after an update for example. Only one that
+        // has just started may be started over because its home screen does not show: in the other the person has been at work.
+        var isStart = DateTimeOffset.UtcNow - r.StartedAt < limit;
         while (DateTimeOffset.UtcNow < until)
         {
             if (Current() is null) throw new HalkaException(WhyClosed(LogTail()));
@@ -387,12 +406,12 @@ public sealed class EmulatorHost(HalkaPaths paths)
                 Trouble = null;
                 // "Boot completed" comes before the home screen: until that is there, only a dead wallpaper would show.
                 // Most starts have it within a minute.
-                if (!await WaitHomeAsync(r, QuickHomeLimit, ct))
+                if (!await WaitHomeAsync(r, QuickHome, ct))
                 {
                     // The state saved at the last stop may itself be hung or have no home screen, and would bring that back every time.
-                    if (canRestart && IsQuickStart()) { await RestartFreshAsync(); continue; }
+                    if (canRestart && isStart && IsQuickStart()) { await RestartFreshAsync(); continue; }
                     var left = until - DateTimeOffset.UtcNow;
-                    var more = HomeLimit - QuickHomeLimit;
+                    var more = HomeLimit - QuickHome;
                     if (!await WaitHomeAsync(r, left < more ? left : more, ct))
                         Trouble = "Android runs, but its home screen has not appeared yet. Wait a little, or stop and start it again.";
                 }
@@ -417,7 +436,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
                 }
                 catch (HalkaException) { }
                 // A quick start takes seconds. If Android is still silent, the saved state is hung: start it from the beginning.
-                if (canRestart && clock.Elapsed > QuickStartLimit && IsQuickStart()) await RestartFreshAsync();
+                if (canRestart && isStart && clock.Elapsed > QuickStartLimit && IsQuickStart()) await RestartFreshAsync();
             }
             await Task.Delay(700, ct);
         }
@@ -442,7 +461,8 @@ public sealed class EmulatorHost(HalkaPaths paths)
             catch (HalkaException) { }
     }
 
-    static readonly TimeSpan QuickHomeLimit = TimeSpan.FromSeconds(60), HomeLimit = TimeSpan.FromMinutes(5);
+    static readonly TimeSpan HomeLimit = TimeSpan.FromMinutes(5);
+    internal TimeSpan QuickHome { get; init; } = TimeSpan.FromSeconds(60);
 
     /// <summary>
     /// True when a real window has the focus. While Android unlocks its storage, "FallbackHome" stands in for the
@@ -776,7 +796,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
             if (action == WatchdogAction.None)
             {
                 // The proxy's own process may have been ended, by an update of Halka for example.
-                if (r is not null && alive == true) try { await new ProxyControl(this).KeepAsync(ct); } catch (HalkaException) { }
+                if (r is not null && alive == true) try { await new ProxyControl(this).KeepAsync(ct); } catch (Exception e) when (IsTrouble(e)) { }
                 // Then a crash or a power cut costs a minute of work at most.
                 if (r is not null && flushed.Elapsed > TimeSpan.FromMinutes(1)) { await FlushAsync(r, ct); flushed.Restart(); }
                 continue;

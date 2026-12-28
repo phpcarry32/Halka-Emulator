@@ -40,7 +40,7 @@ public sealed partial class DeviceManager(HalkaPaths paths)
         // An existing data folder belongs to the version that made it; another one could destroy it.
         if (Directory.Exists(p.AvdDir))
             throw new HalkaException($"'{p.Device}' already holds {AndroidImage.TitleOf(c.Image!)} with your data. Make a new device for another version, or empty this one: halka reset {p.Device}");
-        (c with { Image = image }).Save(p);
+        HalkaConfig.Change(p, now => now with { Image = image });
     }
 
     public bool Exists(string name) => name == HalkaPaths.DefaultDevice || File.Exists(paths.For(name).ConfigFile);

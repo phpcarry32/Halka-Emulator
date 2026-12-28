@@ -171,6 +171,16 @@ public class PhoneInputTests
     });
 
     [Fact]
+    public Task A_very_narrow_phone_scrolls_sideways_too() => OnPhone((vm, w, engine) =>
+    {
+        vm.Config = vm.Config with { Width = 320, Height = 1920 };
+        w.Show(new Frame(20, 160, new byte[20 * 160 * 4]));
+        Dispatcher.UIThread.RunJobs();
+        w.MouseWheel(At(w, 0.5, 0.5), new(-1, 0));
+        Until(() => engine.Touches is [.., { Pressure: 0 }]);
+    });
+
+    [Fact]
     public Task Tiny_touchpad_steps_scroll_and_never_tap() => OnPhone((_, w, engine) =>
     {
         w.MouseWheel(At(w, 0.5, 0.5), new(0, -0.05));

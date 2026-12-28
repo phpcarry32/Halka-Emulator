@@ -183,7 +183,7 @@ public partial class MainWindow : Window
     double Extra => RailWidth + (_panelShown ? PanelWidth : 0);
 
     /// <summary>Width divided by height of the phone's screen as it is held now.</summary>
-    double Shape => DataContext is MainViewModel { Config: { Width: > 0, Height: > 0 } c }
+    double Shape => DataContext is MainViewModel { ScreenSize: { Width: > 0, Height: > 0 } c }
         ? _wide ? (double)c.Height / c.Width : (double)c.Width / c.Height : 0.45;
 
     /// <summary>The largest piece of the space with the phone's own shape.</summary>
@@ -367,7 +367,9 @@ public partial class MainWindow : Window
     /// <summary>At the mouse, or as near as leaves the finger some way to go.</summary>
     Point StartOf(Point at, Vector step)
     {
-        var (m, room) = (Middle, Tall * 0.15);
+        var m = Middle;
+        // A very narrow phone has less room than that from side to side.
+        var room = Math.Min(Tall * 0.15, Math.Min(m.Width, m.Height) / 2);
         return new(Along(at.X, step.X, m.Left, m.Right), Along(at.Y, step.Y, m.Top, m.Bottom));
         double Along(double v, double d, double from, double to) => Math.Clamp(v, d < 0 ? from + room : from, d > 0 ? to - room : to);
     }
@@ -401,7 +403,7 @@ public partial class MainWindow : Window
 
     (int Width, int Height) StreamSize()
     {
-        double w = Vm.Config.Width, h = Vm.Config.Height;
+        double w = Vm.ScreenSize.Width, h = Vm.ScreenSize.Height;
         var shown = Math.Max(Stage.Bounds.Width, Stage.Bounds.Height) * RenderScaling / Math.Max(w, h);
         return ScaledFor((int)w, (int)h, shown);
     }

@@ -293,8 +293,8 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
             case "proxy-relay": await new ProxyControl(_host).ServeAsync(ct); return 0; // started by Halka itself
             case "timezone": return await Shell(DeviceCommands.TimeZone(One(a, "timezone <Asia/Dhaka>")), ct);
             case "picture-test":
-                var shown = HalkaConfig.Load(paths);
                 var on = _host.Current() ?? throw new HalkaException("The emulator is not running. Run: halka start");
+                var shown = on.ScreenOr(HalkaConfig.Load(paths));
                 using (var eye = new ScreenClient(on.GrpcPort, Discovery.Token(paths, on.GrpcPort)))
                     output.WriteLine(await eye.TestAsync(shown.Width / 2, shown.Height / 2, ct));
                 return 0;
@@ -375,8 +375,7 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
         var c = HalkaConfig.Load(paths);
         if (a.Length == 0) { foreach (var k in HalkaConfig.Keys) output.WriteLine($"{k,-10} {c.Get(k)}"); return 0; }
         if (a.Length == 1) { output.WriteLine(c.Get(a[0])); return 0; }
-        c = c.With(a[0], a[1]);
-        c.Save(paths);
+        c = HalkaConfig.Change(paths, now => now.With(a[0], a[1]));
         output.WriteLine($"{a[0]} = {c.Get(a[0])}  (takes effect the next time you start)");
         return 0;
     }
@@ -635,8 +634,8 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
             case "play" when a.Length is 2 or 3:
                 var events = macros.Load(a[1]);
                 var times = a.Length == 3 ? Whole(a[2], usage) : 1;
-                var c = HalkaConfig.Load(paths);
                 var run = _host.Current() ?? throw new HalkaException("The emulator is not running. Run: halka start");
+                var c = run.ScreenOr(HalkaConfig.Load(paths));
                 using (var screen = new ScreenClient(run.GrpcPort, Discovery.Token(paths, run.GrpcPort)))
                     await Macros.PlayAsync(events, times, async e =>
                     {
