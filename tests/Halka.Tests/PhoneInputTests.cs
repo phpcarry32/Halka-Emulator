@@ -205,8 +205,11 @@ public class PhoneInputTests
         w.MouseMove(At(w, 0.5, 0.5));
         Rest(20);
         w.MouseUp(At(w, 0.5, 0.5), MouseButton.Left);
-        Rest(200);
-        var press = Array.FindIndex(engine.Touches, t => Math.Abs(t.X - 180) < 2 && Math.Abs(t.Y - 400) < 2);
+        int Press() => Array.FindIndex(engine.Touches, t => Math.Abs(t.X - 180) < 2 && Math.Abs(t.Y - 400) < 2);
+        // On a slow computer it takes a while until everything has arrived.
+        Until(() => Press() is > 0 and var i && engine.Touches.Length >= i + 4);
+        Rest(100);
+        var press = Press();
         Assert.Equal(0, engine.Touches[press - 1].Pressure);
         Assert.Equal([1024, 1024, 1024, 0], engine.Touches[press..].Select(t => t.Pressure));
         Assert.Equal(0, engine.Touches[press + 1].X);

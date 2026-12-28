@@ -28,6 +28,9 @@ public sealed class Fleet(HalkaPaths home)
         {
             var vm = new MainViewModel(this, home.For(device));
             var w = new MainWindow { DataContext = vm };
+            // A little beside the last one: exactly on top of it, nobody would see that there are two.
+            if (_open.Values.LastOrDefault(x => x.Window.IsVisible).Window is { } last)
+                (w.WindowStartupLocation, w.Position) = (Avalonia.Controls.WindowStartupLocation.Manual, last.Position + new Avalonia.PixelPoint(48, 36));
             _open[device] = o = (w, vm);
             w.Closed += (_, _) => { _open.Remove(device); vm.Dispose(); NotifyChanged(); };
             if (start) w.Show();
