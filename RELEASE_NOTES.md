@@ -4,7 +4,7 @@ An early version for Windows and Mac. Download the file for your computer and op
 - Mac with an Apple chip (M1 and later): `HalkaEmulator-osx-arm64-Setup.pkg`
 - Mac with an Intel chip: `HalkaEmulator-osx-x64-Setup.pkg`
 
-If Halka is already installed, open Settings and press Check for updates.
+If Halka is already installed, open Settings and press Check for updates. When it is ready, press Update now: up to 0.3.19, Halka may otherwise close by itself about a minute later. From 0.3.20 on it waits until you close it.
 
 ## New in 0.3.20
 
