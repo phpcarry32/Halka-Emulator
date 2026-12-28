@@ -5,6 +5,7 @@ Copy each part into the field of the same name and save each page. The Store lis
 
 The owner does these by hand: the declaration under Age ratings, the uploads, and "Submit for certification".
 Pictures, for Desktop: `store/screenshots`, in the order of their numbers. Store logo (300 x 300): `store/store-icon-300.png`.
+Store logos and wide picture: `store/art/poster-1440x2160.png` (9:16 Poster art), `store/art/box-2160x2160.png` (1:1 Box art), `store/art/wide-3840x2160.png` (16:9 Super hero art).
 
 | Field | Answer |
 | --- | --- |
