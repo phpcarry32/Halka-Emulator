@@ -5,7 +5,7 @@ jobs:
   try:
     runs-on: windows-latest
     timeout-minutes: 40
-    strategy: { fail-fast: false, matrix: { cores: [2, 3], copy: [1, 2, 3] } }
+    strategy: { fail-fast: false, matrix: { up: [60, 240, 480], use: [idle, busy] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -17,19 +17,24 @@ jobs:
           set +e +o pipefail
           export PATH="$PWD/cli:$PATH"; adb="$HALKA_HOME/sdk/platform-tools/adb"
           yes yes | halka setup --android 14 --type light | tr '\r' '\n' | tail -n 1
-          halka config gpu swiftshader_indirect; halka config cores ${{ matrix.cores }}
-          timeout 600 halka start; sleep 20; timeout 100 halka stop
-          froze=0; all=0; end=$((SECONDS + 1300))
-          while [ $SECONDS -lt $end ] && [ $all -lt 30 ]; do
-            all=$((all + 1)); t=$SECONDS; r=$(timeout 300 halka start 2>&1 | tail -n 1); took=$((SECONDS - t)); at=never; t=$SECONDS
-            while [ $((SECONDS - t)) -lt 15 ]; do
-              if [ "$(timeout 8 "$adb" -s emulator-5554 shell echo hi 2> /dev/null | tr -d '\r')" != hi ]; then at=$((SECONDS - t - 8)); break; fi; sleep 0.3
-            done
-            if [ $at != never ]; then
-              froze=$((froze + 1)); sleep 30; back=no; [ "$(timeout 8 "$adb" -s emulator-5554 shell echo hi 2> /dev/null | tr -d '\r')" = hi ] && back=yes
-              echo "ROUND $all start $took s, FROZE after $at s, back 40 s later: $back"
-              powershell -Command "Get-Process qemu* | Select-Object Id, CPU, Responding | Format-Table -HideTableHeaders; Start-Sleep 3; Get-Process qemu* | Select-Object CPU | Format-Table -HideTableHeaders" | grep -v '^\s*$'
-              t=$SECONDS; timeout 100 halka stop > /dev/null 2>&1; echo "   stop took $((SECONDS - t)) s"; timeout 400 halka start > /dev/null 2>&1; sleep 15; timeout 100 halka stop > /dev/null 2>&1
-            else echo "ROUND $all start $took s, fine"; t=$SECONDS; timeout 100 halka stop > /dev/null 2>&1; fi
+          halka config gpu swiftshader_indirect; halka config cores 3
+          curl -sSfL -o app.apk https://f-droid.org/F-Droid.apk
+          timeout 600 halka start; sleep 20
+          alive() { [ "$(timeout 8 "$adb" -s emulator-5554 shell echo hi 2> /dev/null | tr -d '\r')" = hi ]; }
+          froze=0; all=0; named=0; end=$((SECONDS + 1500))
+          while [ $SECONDS -lt $end ]; do
+            all=$((all + 1))
+            if [ ${{ matrix.use }} = busy ]; then
+              timeout 100 halka install app.apk > /dev/null 2>&1; timeout 30 halka open org.fdroid.fdroid > /dev/null 2>&1; timeout 60 halka record 5 > /dev/null 2>&1
+            fi
+            sleep ${{ matrix.up }}
+            echo "uptime $(timeout 8 "$adb" -s emulator-5554 shell cat /proc/uptime | tr -d '\r')"
+            timeout 100 halka stop > /dev/null 2>&1; t=$SECONDS; timeout 300 halka start 2>&1 | tail -n 1; took=$((SECONDS - t)); at=never; t=$SECONDS
+            while [ $((SECONDS - t)) -lt 20 ]; do alive || { at=$((SECONDS - t - 8)); break; }; sleep 0.3; done
+            if [ $at = never ]; then echo "ROUND $all start $took s, fine"; else
+              froze=$((froze + 1)); sleep 30; back=no; alive && back=yes; echo "ROUND $all start $took s, FROZE after $at s, back: $back"
+              timeout 100 halka stop > /dev/null 2>&1; timeout 400 halka start > /dev/null 2>&1
+            fi
+            timeout 60 halka snapshot save a > /dev/null 2>&1; t=$SECONDS; timeout 300 halka snapshot load a 2>&1 | tail -n 1; echo "NAMED took $((SECONDS - t)) s"
           done
-          echo "RESULT cores ${{ matrix.cores }}: $froze of $all froze"
+          echo "RESULT up ${{ matrix.up }} ${{ matrix.use }}: $froze of $all froze"
