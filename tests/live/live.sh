@@ -22,6 +22,8 @@ check() {
   if [ $code -eq 0 ] && grep -qE -- "$want" <<<"$text"; then echo "PASS $name ($((SECONDS - t)) s) $(tail -n1 <<<"$text" | cut -c1-120)"
   else bad=$((bad + 1)); echo "FAIL $name (code $code, $((SECONDS - t)) s)"; tail -n 12 <<<"$text" | cut -c1-300 | sed 's/^/     /'; fi
 }
+# A slow machine needs a moment until what was set shows, or until the storage is open again after a start.
+soon() { local want=$1; shift; for _ in $(seq 10); do timeout 20 "$@" 2>&1 < /dev/null | grep -qE -- "$want" && return; sleep 3; done; }
 yes yes | halka setup --android "$version" --type "$type" | tr '\r' '\n' | tail -n 1
 halka config gpu swiftshader_indirect; halka config cores 3
 check doctor "Hardware acceleration" halka doctor
@@ -65,6 +67,7 @@ check brightness "" halka brightness 60
 check font "" halka font 1.1
 check volume "" halka volume 40
 check timezone "" halka timezone Asia/Dhaka
+soon Asia/Dhaka halka shell "getprop persist.sys.timezone"
 check "timezone is set" "Asia/Dhaka" halka shell "getprop persist.sys.timezone"
 "$python" "$(dirname "$0")/proxy.py" "$out/net.log" & net=$!
 # On a busy machine Python can take long to begin; without it the next checks would blame Halka.
@@ -156,7 +159,9 @@ echo precious > "$out/note2.txt"; halka push "$out/note2.txt" > /dev/null
 if [ "${OS:-}" != Windows_NT ]; then pkill -9 qemu-system; else taskkill /F /IM qemu-system-x86_64.exe; fi
 sleep 3
 LIMIT=640 check "start after a crash" Ready halka start
+soon precious halka shell "cat /sdcard/Download/note2.txt"
 check "file survived the crash" precious halka shell "cat /sdcard/Download/note2.txt"
+soon hello halka shell "cat /sdcard/Download/note.txt"
 check "older file too" hello halka shell "cat /sdcard/Download/note.txt"
 # Restart and Power off in Android's own menu, while Halka watches.
 timeout 700 halka start --watch > "$out/watch2.txt" 2>&1 & watch=$!

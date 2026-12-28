@@ -375,6 +375,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
                         await Shell.RunAsync(paths.AdbExe, ["kill-server"], TimeSpan.FromSeconds(10), Env, ct);
                         await StartAdbServerAsync(ct);
                     }
+                    else if (state.Error.Contains("not found")) await AnnounceAsync(r, ct);
                     else await Shell.RunAsync(paths.AdbExe, ["reconnect", "offline"], TimeSpan.FromSeconds(10), Env, ct);
                 }
                 catch (HalkaException) { }
@@ -442,6 +443,25 @@ public sealed class EmulatorHost(HalkaPaths paths)
         cts.CancelAfter(TimeSpan.FromSeconds(15));
         try { await p.WaitForExitAsync(cts.Token); }
         catch (OperationCanceledException) { ct.ThrowIfCancellationRequested(); }
+    }
+
+    /// <summary>
+    /// adb tries a new device for about a minute and then forgets it, but on a slow computer Android needs longer until it
+    /// answers. This tells adb about the device again, in the words that the engine itself uses.
+    /// </summary>
+    static async Task AnnounceAsync(RunInfo r, CancellationToken ct)
+    {
+        try
+        {
+            using var tcp = new System.Net.Sockets.TcpClient();
+            using var end = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            end.CancelAfter(TimeSpan.FromSeconds(5));
+            var port = int.TryParse(Environment.GetEnvironmentVariable("ANDROID_ADB_SERVER_PORT"), out var own) ? own : 5037;
+            await tcp.ConnectAsync(System.Net.IPAddress.Loopback, port, end.Token);
+            var text = $"host:emulator:{r.ConsolePort + 1}";
+            await tcp.GetStream().WriteAsync(System.Text.Encoding.ASCII.GetBytes($"{text.Length:x4}{text}"), end.Token);
+        }
+        catch (Exception e) when (e is System.Net.Sockets.SocketException or IOException or OperationCanceledException) { ct.ThrowIfCancellationRequested(); }
     }
 
     public string LogTail(int lines = 8)
@@ -638,6 +658,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
         {
             await StartAdbServerAsync(ct);
             await Shell.RunAsync(paths.AdbExe, ["reconnect", "offline"], TimeSpan.FromSeconds(10), Env, ct);
+            if ((await Shell.RunAsync(paths.AdbExe, ["-s", r.Serial, "get-state"], TimeSpan.FromSeconds(8), Env, ct)).Error.Contains("not found")) await AnnounceAsync(r, ct);
             await Task.Delay(2000, ct);
             var res = await AdbAsync(r, TimeSpan.FromSeconds(25), ct, "shell", "getprop", "sys.boot_completed");
             return res.Code == 0 ? res.Text == "1" ? true : null : IsReconnecting(res.Error, r.Serial) ? null : false;
