@@ -193,7 +193,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
             var text = await ConsoleQueryAsync(command, ct, TimeSpan.FromMinutes(5));
             if (action != "load") return text;
             // The snapshot also brought back the DNS and the proxy of its time.
-            if (await AnswersAsync(r, ct)) return await ConnectAsync(ct) is { } trouble ? $"{text}\n{trouble}".Trim() : text;
+            if (await AnswersAsync(r, ct)) return await ConnectAsync(ct, loaded: true) is { } trouble ? $"{text}\n{trouble}".Trim() : text;
         }
         catch (HalkaException) when (action == "load" && !ct.IsCancellationRequested) { if (await AnswersAsync(r, ct)) throw; }
         // On some PCs the engine hangs after loading. The snapshot's disk is in place by then, so start Android from it.
@@ -326,11 +326,11 @@ public sealed class EmulatorHost(HalkaPaths paths)
     }
 
     /// <summary>Gives Android the proxy and the DNS that were chosen for it, and returns what did not work.</summary>
-    async Task<string?> ConnectAsync(CancellationToken ct)
+    async Task<string?> ConnectAsync(CancellationToken ct, bool loaded = false)
     {
         List<string> trouble = [];
         // The proxy comes first, so that little is sent from the PC's own address.
-        try { await new ProxyControl(this).ApplyAsync(ct); }
+        try { var proxy = new ProxyControl(this); if (loaded) await proxy.DropOldAsync(ct); await proxy.ApplyAsync(ct); }
         catch (HalkaException e) { trouble.Add(e.Message); }
         try { var dns = new DnsControl(this); if (await dns.ApplyAsync(ct)) await dns.TestAsync(ct); }
         catch (HalkaException e) { trouble.Add(e.Message); }
@@ -522,9 +522,9 @@ public sealed class EmulatorHost(HalkaPaths paths)
     }
 
     /// <summary>Runs one line in Android's shell and returns what it printed.</summary>
-    public async Task<string> ShellAsync(string line, CancellationToken ct = default)
+    public async Task<string> ShellAsync(string line, CancellationToken ct = default, TimeSpan? timeout = null)
     {
-        var res = await AdbAsync(Need(), TimeSpan.FromSeconds(60), ct, "shell", line);
+        var res = await AdbAsync(Need(), timeout ?? TimeSpan.FromSeconds(60), ct, "shell", line);
         var text = res.Text;
         // Some Android tools report failure only in their text, with exit code 0.
         if (res.Code != 0 || text.StartsWith("Failure", StringComparison.Ordinal) || text.Contains("No activities found to run"))

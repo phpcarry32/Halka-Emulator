@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0. The license (section 4) requires keeping this notice and the NOTICE file.
 
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text.Json;
 
@@ -22,19 +23,42 @@ public sealed class ProxyControl(EmulatorHost host)
     public async Task<ProxyExit?> SetAsync(string? proxy, bool timeZone, bool webRtc, CancellationToken ct = default)
     {
         if (proxy is not null) ProxySpec.Parse(proxy);
-        (HalkaConfig.Load(host.Paths) with { Proxy = proxy, ProxyTimeZone = timeZone, ProxyWebRtc = webRtc }).Save(host.Paths);
+        var c = HalkaConfig.Load(host.Paths);
+        // Android keeps the proxy through a stop, so one that is removed while the phone is off has to go at the next start.
+        if (proxy is null && c.Proxy is not null && Directory.Exists(host.Paths.AvdDir)) File.WriteAllText(host.Paths.ProxyRemovedFile, "");
+        (c with { Proxy = proxy, ProxyTimeZone = timeZone, ProxyWebRtc = webRtc }).Save(host.Paths);
         if (host.Current() is null) return null;
         if (proxy is not null) return await ApplyAsync(ct);
+        await ClearAsync(ct);
+        return null;
+    }
+
+    async Task ClearAsync(CancellationToken ct)
+    {
         await host.ShellAsync(DeviceCommands.Proxy("off"), ct);
         await host.ShellAsync(DeviceCommands.WebRtc(false), ct);
         await host.ShellAsync(DeviceCommands.TimeZone(LocalZone()), ct);
-        return null;
+        File.Delete(host.Paths.ProxyRemovedFile);
+    }
+
+    /// <summary>A snapshot may bring back a proxy that was removed since. Its port on this PC is dead, so nothing would reach the internet.</summary>
+    public async Task DropOldAsync(CancellationToken ct = default)
+    {
+        if (HalkaConfig.Load(host.Paths).Proxy is not null) return;
+        var set = await host.ShellAsync("settings get global http_proxy", ct);
+        if (!set.StartsWith("10.0.2.2:", StringComparison.Ordinal) || !int.TryParse(set[9..], out var port)) return;
+        // A program of the user's own that listens there is left alone.
+        if (await FindRelayAsync(ct) == port || IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().All(l => l.Port != port)) await ClearAsync(ct);
     }
 
     public async Task<ProxyExit?> ApplyAsync(CancellationToken ct = default)
     {
         var c = HalkaConfig.Load(host.Paths);
-        if (c.Proxy is null) return null;
+        if (c.Proxy is null)
+        {
+            if (File.Exists(host.Paths.ProxyRemovedFile)) await ClearAsync(ct);
+            return null;
+        }
         var port = await EnsureRelayAsync(ct);
         // First of all, so that nothing is sent from the PC's own address if a later step fails.
         await host.ShellAsync(DeviceCommands.Proxy($"10.0.2.2:{port}"), ct);

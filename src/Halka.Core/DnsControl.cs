@@ -47,10 +47,12 @@ public sealed partial class DnsControl(EmulatorHost host)
         if (dns != Off && !Works(HalkaConfig.Load(host.Paths).Image)) throw new HalkaException("This needs Android 9 or newer.");
         using var turn = await WaitForTurnAsync(ct);
         if (host.Current() is null) { Save(dns); return false; }
-        var old = await host.ShellAsync(Now, ct);
+        var old = await BeforeTrialAsync(ct);
+        // Should Halka itself be ended in the middle, the next change or start finds this and puts it right.
+        AtomicFile.Write(host.Paths.DnsTrialFile, $"{dns}\n{old}");
         try
         {
-            await host.ShellAsync(DeviceCommands.Dns(dns), ct);
+            await AskAsync(DeviceCommands.Dns(dns), ct);
             // Twice, because on a slow computer the first answer may still come from the server before.
             if (dns != Off && !(await AnswersAsync(6, ct) && await AnswersAsync(2, ct)))
                 throw new HalkaException($"{dns} did not answer, so the DNS was not changed. Check the name and the phone's internet.");
@@ -58,28 +60,50 @@ public sealed partial class DnsControl(EmulatorHost host)
         catch
         {
             // Also after Ctrl+C: a phone with a dead server would find nothing on the internet any more.
-            try { await host.ShellAsync(BackTo(old), CancellationToken.None); }
-            // The phone itself is gone. Its next start puts this right.
-            catch (HalkaException) { Save(HalkaConfig.Load(host.Paths).Dns ?? Earlier(old)); }
+            // When the phone itself is gone, its next start puts this right.
+            try { await AskAsync(BackTo(old), CancellationToken.None); File.Delete(host.Paths.DnsTrialFile); }
+            catch (HalkaException) { }
             throw;
         }
         Save(dns);
+        File.Delete(host.Paths.DnsTrialFile);
         return true;
+    }
+
+    /// <summary>What Android has now or, if a trial never came to its end and its server is still set, what it had before that.</summary>
+    async Task<string> BeforeTrialAsync(CancellationToken ct)
+    {
+        var now = await AskAsync(Now, ct);
+        return File.Exists(host.Paths.DnsTrialFile) && File.ReadAllText(host.Paths.DnsTrialFile).Split('\n', 2) is [var tried, var before]
+            && tried != Off && Earlier(now) == tried ? before : now;
+    }
+
+    /// <summary>Asks in short questions first: adb may lose a command on its way, and would then wait for its end for ever.</summary>
+    async Task<string> AskAsync(string line, CancellationToken ct)
+    {
+        foreach (var seconds in (int[])[8, 20])
+            try { return await host.ShellAsync(line, ct, TimeSpan.FromSeconds(seconds)); }
+            catch (HalkaException) when (host.Current() is not null) { }
+        return await host.ShellAsync(line, ct, TimeSpan.FromSeconds(40));
     }
 
     /// <summary>What the phone uses: asked from Android when it is on, because it can be changed there too.</summary>
     public async Task<string> GetAsync(CancellationToken ct = default) =>
-        host.Current() is not null && await host.IsUpAsync(ct) ? Earlier(await host.ShellAsync(Now, ct)) : HalkaConfig.Load(host.Paths).Dns ?? Off;
+        host.Current() is not null && await host.IsUpAsync(ct) ? Earlier(await AskAsync(Now, ct)) : HalkaConfig.Load(host.Paths).Dns ?? Off;
 
     /// <summary>After a start: what was chosen while the phone was off. A phone that was never given a DNS keeps what is set inside Android.</summary>
     /// <returns>True when a server was set, so that <see cref="TestAsync"/> has something to test.</returns>
     public async Task<bool> ApplyAsync(CancellationToken ct = default)
     {
+        // Most phones have nothing to do here, and must not wait for anybody.
+        if (HalkaConfig.Load(host.Paths).Dns is null && !File.Exists(host.Paths.DnsTrialFile)) return false;
         using var turn = await WaitForTurnAsync(ct);
         var c = HalkaConfig.Load(host.Paths);
-        if (c.Dns is not { } dns || !Works(c.Image)) return false;
-        await host.ShellAsync(DeviceCommands.Dns(dns), ct);
-        return Parse(dns) != Off;
+        if (!Works(c.Image)) return false;
+        if (c.Dns is { } dns) await AskAsync(DeviceCommands.Dns(dns), ct);
+        else if (File.Exists(host.Paths.DnsTrialFile)) await AskAsync(BackTo(await BeforeTrialAsync(ct)), ct);
+        File.Delete(host.Paths.DnsTrialFile);
+        return c.Dns is not null && Parse(c.Dns) != Off;
     }
 
     /// <summary>Says so when the server does not answer. It stays set, because the computer may only be offline for the moment.</summary>
@@ -106,6 +130,8 @@ public sealed partial class DnsControl(EmulatorHost host)
     public static bool Works(string? image) =>
         image is null || !AndroidImage.IsValid(image) || !int.TryParse(AndroidImage.ApiOf(image).Split('.', '-')[0], out var api) || api >= 28;
 
+    internal TimeSpan Pause { get; init; } = TimeSpan.FromSeconds(1);
+
     const string Now = "settings get global private_dns_mode; settings get global private_dns_specifier";
 
     /// <summary>The server in the two lines that Android printed, or "off".</summary>
@@ -123,10 +149,12 @@ public sealed partial class DnsControl(EmulatorHost host)
     {
         for (var i = 0; i < tries; i++)
         {
-            await Task.Delay(1000, ct);
+            await Task.Delay(Pause, ct);
+            // Without a phone nothing can be said about the server.
+            if (host.Current() is null) throw new HalkaException("The phone was turned off meanwhile, so the DNS server could not be tried.");
             // Android tests a private DNS with names of this kind itself. Each is new, so an answer kept from before does not count.
             var name = Guid.NewGuid().ToString("N")[..12] + "-dnsotls-ds.metric.gstatic.com";
-            try { if ((await host.ShellAsync($"timeout 5 ping -c 1 -W 1 {name} 2>/dev/null; true", ct)).Contains("PING")) return true; }
+            try { if ((await host.ShellAsync($"timeout 5 ping -c 1 -W 1 {name} 2>/dev/null; true", ct, TimeSpan.FromSeconds(8))).Contains("PING")) return true; }
             catch (HalkaException) { }
         }
         return false;

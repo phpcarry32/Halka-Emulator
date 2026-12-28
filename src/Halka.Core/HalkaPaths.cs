@@ -42,6 +42,11 @@ public sealed class HalkaPaths
 
     /// <summary>There from a start until the quick-start snapshot is saved again. See <see cref="EmulatorHost.MustStartFresh"/>.</summary>
     public string OpenFile => Path.Combine(AvdDir, "halka-open");
+    /// <summary>There while a DNS server is tried: its name and what was set before. See <see cref="DnsControl"/>.</summary>
+    public string DnsTrialFile => Path.Combine(AvdDir, "halka-dns-trial");
+
+    /// <summary>There while Android may still hold a proxy that was removed in Halka. It lies beside the data, so a clone has it too.</summary>
+    public string ProxyRemovedFile => Path.Combine(AvdDir, "halka-proxy-removed");
     public string AvdIni => Path.Combine(Avds, Device + ".ini");
 
     public bool HasImage(string? image) =>
