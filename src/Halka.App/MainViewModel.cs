@@ -290,7 +290,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         catch { if (Phase == Phase.Booting) Phase = Phase.Off; throw; }
         if (Phase == Phase.Booting) await AttachAsync(run);
     }
-    Task _launch = Task.CompletedTask;
+    Task _launch = Task.CompletedTask, _watch = Task.CompletedTask;
     long _begun = -1000;
 
     /// <summary>The settings may have been changed from the terminal since this window opened.</summary>
@@ -324,6 +324,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             // An engine that is only just being started could not be found yet.
             await Task.WhenAny(_launch);
+            // The same for one that the watchdog is just starting again: it would run on, unseen.
+            await Task.WhenAny(_watch);
             await _host.StopAsync();
         }
         finally { Phase = Phase.Off; _fleet.NotifyChanged(); }
@@ -383,7 +385,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             _fleet.NotifyChanged();
             throw;
         }
-        if (Config.Watchdog) _ = Try(() => _host.WatchAsync(true, a => Dispatcher.UIThread.Post(() => OnWatchdog(a, session)), ct));
+        if (Config.Watchdog) _watch = Try(() => _host.WatchAsync(true, a => Dispatcher.UIThread.Post(() => OnWatchdog(a, session)), ct));
     }
 
     void ShowOff() { EndSession(); Phase = Phase.Off; _fleet.NotifyChanged(); }

@@ -351,4 +351,29 @@ public class TogetherTests
         Assert.Null(p.Host.Current());
         Assert.InRange(time.Elapsed.TotalSeconds, 0, 16);
     }
+
+    [LinuxFact]
+    public Task A_phone_turned_off_while_the_watchdog_restarts_it_stays_off() => InWindow((vm, p) =>
+    {
+        p.LetStart(12);
+        p.Hook(FakePhone.Up);
+        p.TurnOn();
+        vm.Phase = Phase.Off;
+        _ = vm.InitAsync();
+        Until(() => vm.Phase == Phase.Running);
+        Task off;
+        // The restart is held up between the end of the old engine and the start of the new one.
+        using (new FileStream(Path.Combine(p.Paths.RunDir, "start.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            p.TurnOff();
+            Until(() => p.Host.WasStopped, 40000);
+            off = vm.ShutDownAsync();
+            for (var i = 0; i < 50; i++) { Dispatcher.UIThread.RunJobs(); Thread.Sleep(10); }
+        }
+        Until(() => off.IsCompleted && p.Starts == 2, 60000);
+        // An engine that nobody waited for is written down a moment after its start.
+        for (var i = 0; i < 200; i++) { Dispatcher.UIThread.RunJobs(); Thread.Sleep(10); }
+        Assert.Equal(Phase.Off, vm.Phase);
+        Assert.Null(p.Host.Current());
+    });
 }
