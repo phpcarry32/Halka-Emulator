@@ -125,7 +125,8 @@ public partial class MainWindow : Window
     /// <summary>Moves the window just enough that its close button and panel are never outside the screen.</summary>
     void KeepOnScreen(PixelPoint? at = null)
     {
-        if (WindowState != WindowState.Normal || Screens.ScreenFromWindow(this) is not { } s) return;
+        // A window that opens beside one at the border of the screen may be on no screen at all.
+        if (WindowState != WindowState.Normal || (Screens.ScreenFromWindow(this) ?? Screens.Primary) is not { } s) return;
         Position = Inside(at ?? Position, PixelSize.FromSize(new Size(Width, Height), s.Scaling), s.WorkingArea);
     }
 

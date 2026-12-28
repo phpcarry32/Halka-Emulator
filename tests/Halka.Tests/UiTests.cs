@@ -124,6 +124,28 @@ public class UiTests
         finally { Directory.Delete(home, true); }
     }, CancellationToken.None);
 
+    [Theory, InlineData(WindowState.Normal), InlineData(WindowState.Minimized)]
+    public Task A_second_phone_never_opens_out_of_reach(WindowState first) => Session.Dispatch(() =>
+    {
+        var home = Directory.CreateTempSubdirectory("halka beside ").FullName;
+        try
+        {
+            var fleet = new Fleet(new HalkaPaths(home));
+            var a = fleet.Open(HalkaPaths.DefaultDevice);
+            a.Show();
+            // Where Windows puts a minimised window; the other one was pulled almost out of the screen.
+            a.Position = first == WindowState.Minimized ? new(-32000, -32000) : a.Screens.Primary!.WorkingArea.BottomRight - new PixelPoint(20, 20);
+            a.WindowState = first;
+            var b = fleet.Open("second");
+            if (first == WindowState.Minimized) Assert.Equal(WindowStartupLocation.CenterScreen, b.WindowStartupLocation);
+            b.Show();
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(b.Screens.Primary!.WorkingArea.Contains(b.Position), b.Position.ToString());
+            fleet.CloseAll();
+        }
+        finally { Directory.Delete(home, true); }
+    }, CancellationToken.None);
+
     [Fact] public Task Booting() => Render("booting", (vm, _) => vm.Phase = Phase.Booting);
 
     [Fact] public Task Off() => Render("off", (vm, _) => vm.Phase = Phase.Off);
