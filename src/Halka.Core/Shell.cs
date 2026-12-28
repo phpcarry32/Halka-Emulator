@@ -36,7 +36,7 @@ public static class Shell
             {
                 try { p.Kill(true); } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
                 ct.ThrowIfCancellationRequested();
-                throw new HalkaException($"{Path.GetFileNameWithoutExtension(exe)} did not answer within {timeout.TotalSeconds:0} seconds.");
+                throw new HalkaException($"{(Path.GetFileNameWithoutExtension(exe) is "adb" ? "Android" : Path.GetFileNameWithoutExtension(exe))} did not answer within {timeout.TotalSeconds:0} seconds.");
             }
             await Task.WhenAny(reads, Task.Delay(TimeSpan.FromSeconds(3), ct));
             lock (output) lock (error) return new(p.ExitCode, output.ToArray(), error.ToString().Trim());

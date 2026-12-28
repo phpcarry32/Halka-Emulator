@@ -43,7 +43,7 @@ public sealed class Strings
         ["number"] = "Number", ["message"] = "Message", ["sendSms"] = "Send SMS", ["call"] = "Call", ["hangup"] = "End call",
         ["network"] = "Network", ["signal"] = "Signal", ["battery"] = "Battery", ["location"] = "Location",
         ["proxy"] = "Proxy", ["proxyHint"] = "host:port:user:password", ["proxyZone"] = "Match the time zone to the proxy", ["proxyRtc"] = "Stop WebRTC leaks in Chrome",
-        ["proxyOn"] = "Use proxy", ["proxyOff"] = "Turn off", ["noProxy"] = "No proxy. HTTP and socks5:// both work.", ["proxySaved"] = "Used each time this device starts.", ["proxyTrying"] = "Connecting", ["proxyEmpty"] = "Write the proxy above first, for example 203.0.113.7:8080",
+        ["proxyOn"] = "Use proxy", ["proxyOff"] = "Turn off", ["noProxy"] = "No proxy. HTTP and socks5:// both work.", ["proxySaved"] = "Used each time this device starts.", ["proxyTrying"] = "Connecting", ["proxyStays"] = "It stays set until you turn it off, so nothing goes around it.", ["proxyEnding"] = "Turning it off", ["proxyEmpty"] = "Write the proxy above first, for example 203.0.113.7:8080",
         ["dns"] = "DNS", ["dnsAuto"] = "Automatic", ["dnsOwn"] = "Own server", ["dnsHint"] = "abc123.d.adguard-dns.com", ["dnsUse"] = "Use this DNS", ["use"] = "Use",
         ["dnsTrying"] = "Trying the server", ["dnsOn"] = "In use now.", ["dnsLater"] = "Used when this device starts.",
         ["dnsNote"] = "Looks up web addresses. Pages opened through a proxy are looked up by the proxy.",

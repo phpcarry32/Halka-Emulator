@@ -254,6 +254,8 @@ public sealed class EmulatorHost(HalkaPaths paths)
         return false;
     }
 
+    internal TimeSpan AskToStop { get; init; } = TimeSpan.FromSeconds(25);
+
     public async Task StopAsync(CancellationToken ct = default)
     {
         if (Current() is not { } r) { Forget(); return; }
@@ -285,9 +287,11 @@ public sealed class EmulatorHost(HalkaPaths paths)
         }
         // No answer in time is not a no: Android may be up and only slow. Taken as up, nothing it did can be lost.
         catch (Exception e) when (IsTrouble(e)) { wasUp = true; }
-        // An engine that has only just started does not listen yet, so ask again for a while.
+        // An engine that has only just started does not listen yet, so ask again for a while. One that hangs takes
+        // the call but never answers; asking that one 15 times would show "Stopping" for minutes.
         var asked = false;
-        for (var i = 0; i < 15 && !asked && Runs(r); i++)
+        var asking = Stopwatch.StartNew();
+        for (var i = 0; i < 15 && !asked && asking.Elapsed < AskToStop && Runs(r); i++)
             try
             {
                 using var c = await ConsoleClient.ConnectAsync(r.ConsolePort, ct: ct);

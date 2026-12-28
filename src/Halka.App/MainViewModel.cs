@@ -368,6 +368,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             r = await _host.WaitBootAsync(r, WatchdogPolicy.BootLimit, ct);
             // Turned off in the very last moment of the start: it must not come back as "running".
             ct.ThrowIfCancellationRequested();
+            _shown = r.Pid;
             Phase = Phase.Running;
             if (_host.Trouble is { } trouble) Say(trouble, true);
             _ = PollRotationAsync(r, ct);
@@ -407,9 +408,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
         Connected?.Invoke(again, session.Token);
         _ = Try(async () =>
         {
-            try { await _host.WaitBootAsync(again, WatchdogPolicy.BootLimit, session.Token); }
+            RunInfo r;
+            try { r = await _host.WaitBootAsync(again, WatchdogPolicy.BootLimit, session.Token); }
             catch (StoppedException) when (_session == session) { ShowOff(); return; }
             session.Token.ThrowIfCancellationRequested();
+            _shown = r.Pid;
             Phase = Phase.Running;
         });
     }
@@ -442,9 +445,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
         catch (OperationCanceledException) { }
     }
 
+    /// <summary>The engine whose picture the window shows.</summary>
+    int _shown;
+
     async Task PollMemoryAsync(CancellationToken ct)
     {
-        var gone = 0;
+        int gone = 0, other = 0;
         while (!ct.IsCancellationRequested)
         {
             var (m, run) = await Task.Run(() => (_host.MemoryBytes(), _host.Current()), CancellationToken.None);
@@ -455,6 +461,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
             // Stopped from the terminal, or gone with nobody watching it: show that it is off. A restart takes a moment, so look more than once.
             gone = IsRunning && run is null && (!Config.Watchdog || _host.WasStopped) ? gone + 1 : 0;
             if (gone == 3) { ShowOff(); return; }
+            // Stopped and started from the terminal faster than that: it is another engine, maybe on other ports, and the picture would stand still for ever.
+            // The watchdog's own restart says so by itself within a moment.
+            other = IsRunning && run is not null && run.Pid != _shown ? other + 1 : 0;
+            if (other == 2) { EndSession(); _ = Try(() => AttachAsync(run!)); return; }
             try { await Task.Delay(2000, ct); } catch (OperationCanceledException) { return; }
         }
     }
@@ -576,7 +586,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand] Task RemoveProxy() => SetProxy(null);
     Task SetProxy(string? proxy) => Try(async () =>
     {
-        ProxyStatus = L["proxyTrying"];
+        ProxyStatus = L[proxy is null ? "proxyEnding" : "proxyTrying"];
         try
         {
             var exit = await Task.Run(() => new ProxyControl(_host).SetAsync(proxy, ProxyZone, ProxyRtc));
@@ -585,7 +595,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
             if (exit is not null) ProxyStatus = $"{exit.Ip}\n{exit.Place}\n{exit.TimeZone}";
         }
         // Said right below the button, so not once more over the phone.
-        catch (Exception e) when (e is HalkaException or IOException or UnauthorizedAccessException or HttpRequestException) { ProxyStatus = e.Message; Config = HalkaConfig.Load(_host.Paths); }
+        catch (Exception e) when (e is HalkaException or IOException or UnauthorizedAccessException or HttpRequestException)
+        {
+            Config = HalkaConfig.Load(_host.Paths);
+            // Without this nobody would know why Android has no internet from now on.
+            ProxyStatus = proxy is not null && Config.Proxy == proxy ? $"{e.Message}\n{L["proxyStays"]}" : e.Message;
+        }
     });
 
     [RelayCommand] Task ApplyLocation() => Try(async () =>

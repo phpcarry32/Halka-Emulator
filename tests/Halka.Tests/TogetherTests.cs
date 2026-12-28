@@ -302,4 +302,53 @@ public class TogetherTests
         session.Cancel();
         Pump(50);
     });
+
+    [LinuxFact]
+    public Task A_phone_quickly_stopped_and_started_from_the_terminal_is_shown_again() => InWindow((vm, p) =>
+    {
+        p.Hook(FakePhone.Up);
+        vm.Phase = Phase.Off;
+        var shown = new List<int>();
+        vm.Connected += (r, _) => shown.Add(r.Pid);
+        _ = vm.InitAsync();
+        Until(() => vm.IsRunning);
+        var first = p.Engine;
+        p.TurnOff();
+        p.TurnOn();
+        Until(() => shown.Count == 2 && vm.IsRunning);
+        Assert.Equal([first, p.Engine], shown);
+        p.TurnOff();
+        var off = vm.ShutDownAsync();
+        Until(() => off.IsCompleted);
+    });
+
+    [LinuxFact]
+    public Task A_proxy_that_does_not_work_says_that_it_stays() => InWindow((vm, p) =>
+    {
+        p.Hook("exit 1");
+        vm.Phase = Phase.Running;
+        vm.ProxyText = "203.0.113.7:99999";
+        vm.ApplyProxyCommand.Execute(null);
+        Until(() => !vm.ApplyProxyCommand.IsRunning);
+        Assert.DoesNotContain(vm.L["proxyStays"], vm.ProxyStatus);
+        vm.ProxyText = "203.0.113.7:8080";
+        vm.ApplyProxyCommand.Execute(null);
+        Until(() => !vm.ApplyProxyCommand.IsRunning);
+        Assert.EndsWith(vm.L["proxyStays"], vm.ProxyStatus);
+        Assert.True(vm.CanRemoveProxy);
+    });
+
+    [LinuxFact]
+    public async Task A_phone_that_hangs_does_not_take_minutes_to_stop()
+    {
+        using var p = new FakePhone();
+        // The engine takes the call and never says a word.
+        using var silent = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        silent.Start();
+        AtomicFile.Write(p.Paths.RunFile, JsonSerializer.Serialize(p.Host.Current()! with { ConsolePort = ((System.Net.IPEndPoint)silent.LocalEndpoint).Port }, HalkaJson.Default.RunInfo));
+        var time = Stopwatch.StartNew();
+        await new EmulatorHost(p.Paths) { AskToStop = TimeSpan.FromSeconds(1) }.StopAsync();
+        Assert.Null(p.Host.Current());
+        Assert.InRange(time.Elapsed.TotalSeconds, 0, 16);
+    }
 }
