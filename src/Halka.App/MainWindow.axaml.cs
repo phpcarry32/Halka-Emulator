@@ -42,15 +42,18 @@ public partial class MainWindow : Window
         {
             if (!Vm.IsRunning) return;
             Screen.Focus();
-            // As on other emulators, the right mouse button is Back.
-            if (e.GetCurrentPoint(Screen).Properties.IsRightButtonPressed) { Vm.Input(new() { Key = "GoBack" }); return; }
+            // As on other emulators, the right mouse button is Back. So is the "back" button at the side of a mouse.
+            var pressed = e.GetCurrentPoint(Screen).Properties;
+            if (pressed.IsRightButtonPressed || pressed.IsXButton1Pressed) { Vm.Input(new() { Key = "GoBack" }); return; }
+            if (pressed.IsXButton2Pressed) return;
             var p = e.GetPosition(Screen);
             if (Vm.PickSpot(p.X / Screen.Bounds.Width, p.Y / Screen.Bounds.Height)) return;
+            StopWheel();
             _touching = true;
             e.Pointer.Capture(Screen);
             Touch(p, true);
         };
-        Screen.PointerCaptureLost += (_, _) => { if (_touching) { _touching = false; Touch(_lastPoint, false); } };
+        Screen.PointerCaptureLost += (_, _) => LiftMouse();
         Screen.PointerWheelChanged += OnWheel;
         Screen.PointerMoved += (_, e) =>
         {
@@ -62,11 +65,16 @@ public partial class MainWindow : Window
         Screen.PointerReleased += (_, e) => { if (_touching) { _touching = false; Touch(e.GetPosition(Screen), false); } };
         Screen.KeyDown += (_, e) =>
         {
-            if (e.Key == Key.V && (e.KeyModifiers == KeyModifiers.Control || OperatingSystem.IsMacOS() && e.KeyModifiers == KeyModifiers.Meta)) { e.Handled = true; _ = PasteAsync(); return; }
+            if (e.Key == Key.V && (e.KeyModifiers == KeyModifiers.Control || OperatingSystem.IsMacOS() && e.KeyModifiers == KeyModifiers.Meta)) { e.Handled = true; Paste(); return; }
             if (Vm.MappedKey(e.Key.ToString(), true)) { _swallowText = true; e.Handled = true; return; }
             _swallowText = false;
-            if (KeyName(e.Key) is { } k) { e.Handled = true; Vm.Input(new() { Key = k }); }
+            if (e.Key is Key.PageUp or Key.PageDown) { e.Handled = true; TurnPage(e.Key == Key.PageUp ? 1 : -1); return; }
+            if (KeyFor(e.Key, e.KeyModifiers) is { } k) { e.Handled = true; Vm.Input(new() { Key = k }); }
         };
+        // A key let go in a text box is never heard here.
+        Screen.LostFocus += (_, _) => { if (DataContext is MainViewModel vm) vm.ReleaseKeys(); };
+        // A rail button that was clicked must not keep the keyboard: the next space would press it again.
+        AddHandler(PointerReleasedEvent, (_, _) => KeyboardToPhone(), RoutingStrategies.Bubble, handledEventsToo: true);
         Screen.KeyUp += (_, e) => e.Handled = Vm.MappedKey(e.Key.ToString(), false);
         Screen.TextInput += (_, e) => { if (!_swallowText && e.Text is { Length: > 0 } t && !char.IsControl(t[0])) Vm.Input(new() { Text = t }); };
         AddHandler(KeyDownEvent, (_, e) => { if (e.Key == Key.F11) { e.Handled = true; ToggleFullScreen(); } }, RoutingStrategies.Tunnel);
@@ -77,8 +85,8 @@ public partial class MainWindow : Window
         Stage.SizeChanged += (_, _) => CheckStreamSize();
         Opened += (_, _) => FitScreen();
         // The phone in use gets the PC's full attention; one in the background makes room for the other programs.
-        Activated += (_, _) => GiveWay();
-        Deactivated += (_, _) => { GiveWay(); if (DataContext is MainViewModel vm) vm.ReleaseKeys(); };
+        Activated += (_, _) => { GiveWay(); Dispatcher.UIThread.Post(KeyboardToPhone); };
+        Deactivated += (_, _) => { GiveWay(); LiftMouse(); if (DataContext is MainViewModel vm) vm.ReleaseKeys(); };
         _settle.Tick += (_, _) => { if (!MouseIsDown()) { _settle.Stop(); Settle(); } };
         SizeChanged += (_, _) => { ShapeStage(); _settle.Stop(); _settle.Start(); };
     }
@@ -96,6 +104,7 @@ public partial class MainWindow : Window
         {
             // The panel grows the window instead of squeezing the phone screen.
             if (e.PropertyName == nameof(MainViewModel.PanelOpen)) FitPanel(vm.PanelOpen);
+            if (e.PropertyName == nameof(MainViewModel.PanelOpen) && !vm.PanelOpen || e.PropertyName == nameof(MainViewModel.IsRunning)) Dispatcher.UIThread.Post(KeyboardToPhone);
             if (e.PropertyName == nameof(MainViewModel.Rotation)) Turn(vm.Rotation);
             if (e.PropertyName == nameof(MainViewModel.IsRunning) && vm.IsRunning) { GiveWay(); FitScreen(); _ = WarnIfBlackAsync(); }
         };
@@ -242,13 +251,15 @@ public partial class MainWindow : Window
     void ToggleFullScreen() => WindowState = WindowState == WindowState.FullScreen ? WindowState.Normal : WindowState.FullScreen;
     void OnFullScreen(object? sender, RoutedEventArgs e) => ToggleFullScreen();
 
-    /// <summary>Pastes only when asked: the PC's clipboard may hold passwords, so it is never shared on its own.</summary>
-    async Task PasteAsync()
+    /// <summary>Gives the keyboard to Android, unless the person is writing or choosing something in a panel. Only in the
+    /// window in use: a second phone that has just started must not take the keyboard from the first.</summary>
+    void KeyboardToPhone()
     {
-        if (_screen is not { } s || Clipboard is not { } c || await c.TryGetTextAsync() is not { Length: > 0 } text) return;
-        try { await s.SetClipboardAsync(text); } catch (Exception e) when (e is RpcException or ObjectDisposedException) { return; }
-        await Vm.PressKeyCommand.ExecuteAsync("paste");
+        if (IsActive && DataContext is MainViewModel { IsRunning: true } && FocusManager?.GetFocusedElement() is null or Button or Visual { IsEffectivelyVisible: false }) Screen.Focus();
     }
+
+    /// <summary>Pastes only when asked: the PC's clipboard may hold passwords, so it is never shared on its own.</summary>
+    void Paste() { if (Clipboard is { } c) Vm.Paste(() => c.TryGetTextAsync()); }
 
     /// <summary>Text copied inside Android reaches the PC while this window is the one in use.</summary>
     async Task CopyFromAndroidAsync(ScreenClient client, CancellationToken ct)
@@ -256,24 +267,97 @@ public partial class MainWindow : Window
         try
         {
             await foreach (var text in client.ClipboardAsync(ct))
-                if (IsActive && text.Length > 0 && Clipboard is { } c) await c.SetTextAsync(text);
+                if (IsActive && text.Length > 0 && Clipboard is { } c)
+                    // Another program can hold the PC's clipboard for a moment. That must not end the copying for good.
+                    try { await c.SetTextAsync(text); } catch (Exception e) when (e is TimeoutException or COMException or InvalidOperationException) { }
         }
         catch (Exception e) when (e is RpcException or OperationCanceledException or ObjectDisposedException) { }
     }
 
-    /// <summary>One notch of the wheel becomes a short swipe.</summary>
-    async void OnWheel(object? sender, PointerWheelEventArgs e)
+    /// <summary>The wheel moves a finger over the screen, one eighth of the phone's height for each notch.</summary>
+    void OnWheel(object? sender, PointerWheelEventArgs e)
     {
-        if (!Vm.IsRunning || _touching || _scrolling) return;
-        _scrolling = true;
-        var p = e.GetPosition(Screen);
+        if (!Vm.IsRunning || _touching) return;
+        e.Handled = true;
+        // As in a PC's browser, Shift turns the wheel sideways.
+        var notches = e.KeyModifiers.HasFlag(KeyModifiers.Shift) && e.Delta.X == 0 ? new Vector(e.Delta.Y, 0) : e.Delta;
+        Scroll(e.GetPosition(Screen), notches * (Tall * 0.12));
+    }
+
+    void TurnPage(int up)
+    {
+        var page = (Vm.Rotation % 2 == 0 ? Screen.Bounds.Height : Screen.Bounds.Width) * 0.7;
+        // A held key repeats faster than the page moves; what is waiting would run on after the key is let go.
+        if (Vm.IsRunning && !_touching && _wheel.Length < page) Scroll(Screen.Bounds.WithX(0).WithY(0).Center, new(0, up * page));
+    }
+
+    /// <param name="by">The way to go, as the person sees it. It is added to what is still to go, so nothing is lost while the finger moves.</param>
+    async void Scroll(Point at, Vector by)
+    {
+        var now = Environment.TickCount64;
+        if (!_scrolling && now - _lastWheel > 500) _wheel = default;
+        (_lastWheel, _wheelAt) = (now, at);
         // Turned pictures scroll along their own axis.
-        var step = Vm.Rotation switch { 1 => new Point(-1, 0), 2 => new Point(0, -1), 3 => new Point(1, 0), _ => new Point(0, 1) } * (Math.Sign(e.Delta.Y) * Screen.Bounds.Height * 0.02);
-        Touch(p, true);
-        for (var i = 0; i < 6; i++) { p += step; Touch(p, true); await Task.Delay(12); }
-        Touch(p, false);
+        _wheel += Vm.Rotation switch { 1 => new Vector(-by.Y, by.X), 2 => -by, 3 => new Vector(by.Y, -by.X), _ => by };
+        // Android takes a finger that hardly moves for a tap. Touchpads send tiny steps, so they are collected first.
+        var least = Tall * 0.02;
+        if (_scrolling || _wheel.Length < least) return;
+        _scrolling = true;
+        // The finger rests before it leaves, or Android would let the page slide on.
+        for (var still = 0; still < 7 && !_touching && DataContext is MainViewModel { IsRunning: true }; await Task.Delay(12))
+        {
+            var left = _wheel.Length;
+            if (left < (_finger is null ? least : 1)) { still++; continue; }
+            still = 0;
+            var step = left <= least ? _wheel : _wheel / left * Math.Clamp(left / 4, least, Tall * 0.1);
+            if (_finger is not { } p || !Middle.Contains(p + step))
+            {
+                LiftWheel();
+                if (left < least) { _wheel = default; continue; }
+                Touch(p = StartOf(_wheelAt, step), true);
+            }
+            _wheel -= step;
+            Touch(p += step, true);
+            _finger = p;
+        }
+        LiftWheel();
         _scrolling = false;
     }
+
+    double Tall => Math.Max(Screen.Bounds.Width, Screen.Bounds.Height);
+
+    /// <summary>Swipes that begin at the very edge are Android's own: home, back and the notifications.</summary>
+    Rect Middle => new(Screen.Bounds.Width * 0.08, Screen.Bounds.Height * 0.08, Screen.Bounds.Width * 0.84, Screen.Bounds.Height * 0.84);
+
+    /// <summary>At the mouse, or as near as leaves the finger some way to go.</summary>
+    Point StartOf(Point at, Vector step)
+    {
+        var (m, room) = (Middle, Tall * 0.15);
+        return new(Along(at.X, step.X, m.Left, m.Right), Along(at.Y, step.Y, m.Top, m.Bottom));
+        double Along(double v, double d, double from, double to) => Math.Clamp(v, d < 0 ? from + room : from, d > 0 ? to - room : to);
+    }
+
+    void LiftWheel()
+    {
+        if (_finger is not { } p) return;
+        _finger = null;
+        if (DataContext is not null) Touch(p, false);
+    }
+
+    /// <summary>The mouse and the wheel are the same finger.</summary>
+    void StopWheel() { _wheel = default; LiftWheel(); }
+
+    void LiftMouse()
+    {
+        if (!_touching) return;
+        _touching = false;
+        if (DataContext is not null) Touch(_lastPoint, false);
+    }
+
+    Vector _wheel;
+    Point _wheelAt;
+    Point? _finger;
+    long _lastWheel;
     bool _scrolling;
 
     // ---- live screen ----
@@ -362,8 +446,21 @@ public partial class MainWindow : Window
     {
         Key.Enter => "Enter", Key.Back => "Backspace", Key.Escape => "GoBack", Key.Tab => "Tab", Key.Delete => "Delete",
         Key.Left => "ArrowLeft", Key.Right => "ArrowRight", Key.Up => "ArrowUp", Key.Down => "ArrowDown",
-        Key.Home => "GoHome", _ => null,
+        Key.Home => "GoHome", Key.BrowserBack => "GoBack", _ => null,
     };
+
+    /// <summary>The key for Android together with Ctrl and Shift, for example "Ctrl+C". Null for what arrives as text.</summary>
+    public static string? KeyFor(Key k, KeyModifiers held)
+    {
+        var name = KeyName(k);
+        // AltGr is Ctrl and Alt together, and writes letters such as @.
+        if (held.HasFlag(KeyModifiers.Alt)) return name;
+        var ctrl = held.HasFlag(KeyModifiers.Control) || OperatingSystem.IsMacOS() && held.HasFlag(KeyModifiers.Meta);
+        if (ctrl) name ??= k is >= Key.A and <= Key.Z ? k.ToString() : k is >= Key.D0 and <= Key.D9 ? k.ToString()[1..] : null;
+        // Someone who writes capitals and corrects one still holds Shift, and wants a plain Backspace.
+        var shift = held.HasFlag(KeyModifiers.Shift) && (ctrl || k != Key.Back);
+        return name is null or "GoBack" or "GoHome" ? name : (ctrl ? "Ctrl+" : "") + (shift ? "Shift+" : "") + name;
+    }
 
     void OnNavKey(object? sender, RoutedEventArgs e) => Vm.Input(new() { Key = (string)((Button)sender!).Tag! });
 

@@ -20,6 +20,9 @@ public sealed record InputEvent
     public string? Key { get; init; }
     public string? Text { get; init; }
 
+    /// <summary>The engine types only what an English keyboard has. Other letters reach Android through its clipboard.</summary>
+    public bool NeedsPaste() => Text is not null && Text.Any(c => c is < ' ' or > '~');
+
     public Task SendAsync(ScreenClient s, int width, int height, CancellationToken ct = default) =>
         Key is not null ? s.KeyAsync(Key, ct)
         : Text is not null ? s.TextAsync(Text, ct)

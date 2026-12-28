@@ -498,7 +498,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     });
 
     // ---- live input ----
-    readonly Channel<InputEvent> _input = Channel.CreateUnbounded<InputEvent>();
+    readonly Channel<(InputEvent? Event, Func<Task<string?>>? Paste)> _input = Channel.CreateUnbounded<(InputEvent?, Func<Task<string?>>?)>();
     public ScreenClient? Client { get; set; }
 
     /// <summary>An input made by the person in this window: sent, recorded and mirrored.</summary>
@@ -510,17 +510,38 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _fleet.Mirror(this, e);
     }
 
-    public void Enqueue(InputEvent e) => _input.Writer.TryWrite(e);
+    public void Enqueue(InputEvent e) => _input.Writer.TryWrite((e, null));
+
+    /// <summary>Waits its turn like a key, so that what is typed after a paste also arrives after it.</summary>
+    public void Paste(Func<Task<string?>> read) { if (IsRunning) _input.Writer.TryWrite((null, read)); }
+
+    async Task PasteAsync(ScreenClient c, string text)
+    {
+        await c.SetClipboardAsync(text);
+        // An Android that does not answer must not hold up the mouse for long.
+        await PressKey("paste").WaitAsync(TimeSpan.FromSeconds(5));
+    }
 
     /// <summary>Sends one event at a time, because touches that overtake each other would turn a swipe into taps.</summary>
     async Task SendInputAsync()
     {
-        await foreach (var e in _input.Reader.ReadAllAsync())
+        await foreach (var (e, paste) in _input.Reader.ReadAllAsync())
         {
             if (Client is not { } c) continue;
-            // A lost tap is harmless; the stream loop and the watchdog deal with a dead connection.
-            try { await e.SendAsync(c, Config.Width, Config.Height); }
-            catch (Exception x) when (x is Grpc.Core.RpcException or OperationCanceledException or ObjectDisposedException) { }
+            // A lost tap is harmless; the stream loop and the watchdog deal with a dead connection. This loop must never end.
+            try
+            {
+                if (paste is not null) { if (await paste() is { Length: > 0 } text) await PasteAsync(c, text); }
+                else if (e!.NeedsPaste())
+                {
+                    // Pasting is slower than typing: letters that came meanwhile go together.
+                    var letters = e.Text;
+                    while (_input.Reader.TryPeek(out var next) && next.Event?.Text is { } more && _input.Reader.TryRead(out _)) letters += more;
+                    await PasteAsync(c, letters!);
+                }
+                else await e.SendAsync(c, Config.Width, Config.Height);
+            }
+            catch (Exception) { }
         }
     }
 

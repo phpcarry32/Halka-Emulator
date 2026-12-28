@@ -259,10 +259,36 @@ public sealed class ScreenClient : IDisposable
             _auth, DateTime.UtcNow.AddSeconds(3), ct);
     }
 
-    /// <param name="key">A DOM-style key name such as "GoBack", "GoHome", "AppSwitch" or "Enter".</param>
+    // Linux key codes, which the engine passes on as they are.
+    static readonly Dictionary<string, int> Codes = new()
+    {
+        ["Ctrl"] = 29, ["Shift"] = 42, ["Enter"] = 28, ["Backspace"] = 14, ["Tab"] = 15, ["Delete"] = 111,
+        ["ArrowLeft"] = 105, ["ArrowRight"] = 106, ["ArrowUp"] = 103, ["ArrowDown"] = 108,
+        ["1"] = 2, ["2"] = 3, ["3"] = 4, ["4"] = 5, ["5"] = 6, ["6"] = 7, ["7"] = 8, ["8"] = 9, ["9"] = 10, ["0"] = 11,
+        ["Q"] = 16, ["W"] = 17, ["E"] = 18, ["R"] = 19, ["T"] = 20, ["Y"] = 21, ["U"] = 22, ["I"] = 23, ["O"] = 24, ["P"] = 25,
+        ["A"] = 30, ["S"] = 31, ["D"] = 32, ["F"] = 33, ["G"] = 34, ["H"] = 35, ["J"] = 36, ["K"] = 37, ["L"] = 38,
+        ["Z"] = 44, ["X"] = 45, ["C"] = 46, ["V"] = 47, ["B"] = 48, ["N"] = 49, ["M"] = 50,
+    };
+
+    /// <summary>Holds all keys but the last, presses the last, and lets go again whatever happens.</summary>
+    async Task TogetherAsync(int[] codes, CancellationToken ct)
+    {
+        try
+        {
+            foreach (var c in codes[..^1]) await Send(c, KeyboardEvent.Types.KeyEventType.Keydown, ct);
+            await Send(codes[^1], KeyboardEvent.Types.KeyEventType.Keypress, ct);
+        }
+        finally { foreach (var c in codes[..^1].Reverse()) await Send(c, KeyboardEvent.Types.KeyEventType.Keyup, default); }
+
+        async Task Send(int code, KeyboardEvent.Types.KeyEventType type, CancellationToken stop) => await _client.sendKeyAsync(
+            new KeyboardEvent { CodeType = KeyboardEvent.Types.KeyCodeType.Evdev, KeyCode = code, EventType = type }, _auth, DateTime.UtcNow.AddSeconds(3), stop);
+    }
+
+    /// <param name="key">A DOM-style key name such as "GoBack", "GoHome", "AppSwitch" or "Enter", or keys held together such as "Ctrl+A".</param>
     public async Task KeyAsync(string key, CancellationToken ct = default)
     {
         Poke();
+        if (key.Split('+') is { Length: > 1 } keys && keys.All(Codes.ContainsKey)) { await TogetherAsync([.. keys.Select(k => Codes[k])], ct); return; }
         await _client.sendKeyAsync(new KeyboardEvent { EventType = KeyboardEvent.Types.KeyEventType.Keypress, Key = key },
             _auth, DateTime.UtcNow.AddSeconds(3), ct);
     }
@@ -273,13 +299,29 @@ public sealed class ScreenClient : IDisposable
         await _client.sendKeyAsync(new KeyboardEvent { Text = text }, _auth, DateTime.UtcNow.AddSeconds(3), ct);
     }
 
-    public async Task SetClipboardAsync(string text, CancellationToken ct = default) =>
-        await _client.setClipboardAsync(new ClipData { Text = text }, _auth, DateTime.UtcNow.AddSeconds(3), ct);
+    (string Text, long At)[] _sent = [];
 
+    public async Task SetClipboardAsync(string text, CancellationToken ct = default)
+    {
+        _sent = [.. _sent.TakeLast(9), (text, Environment.TickCount64)];
+        await _client.setClipboardAsync(new ClipData { Text = text }, _auth, DateTime.UtcNow.AddSeconds(3), ct);
+    }
+
+    /// <summary>
+    /// What is copied inside Android from now on. The engine also reports what was there before, right at the start,
+    /// and what Halka itself put there; both would replace what the person has on the PC's clipboard.
+    /// </summary>
     public async IAsyncEnumerable<string> ClipboardAsync([EnumeratorCancellation] CancellationToken ct)
     {
+        var (start, first) = (Environment.TickCount64, true);
         using var call = _client.streamClipboard(new Google.Protobuf.WellKnownTypes.Empty(), _auth, cancellationToken: ct);
-        await foreach (var c in call.ResponseStream.ReadAllAsync(ct)) yield return c.Text;
+        await foreach (var c in call.ResponseStream.ReadAllAsync(ct))
+        {
+            var now = Environment.TickCount64;
+            var old = first && now - start < 2000;
+            first = false;
+            if (!old && !_sent.Any(s => s.Text == c.Text && now - s.At < 5000)) yield return c.Text;
+        }
     }
 
     public void Dispose() => _channel.Dispose();

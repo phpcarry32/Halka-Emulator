@@ -632,7 +632,12 @@ public sealed class Commands(HalkaPaths root, TextReader input, TextWriter outpu
                 var c = HalkaConfig.Load(paths);
                 var run = _host.Current() ?? throw new HalkaException("The emulator is not running. Run: halka start");
                 using (var screen = new ScreenClient(run.GrpcPort, Discovery.Token(paths, run.GrpcPort)))
-                    await Macros.PlayAsync(events, times, e => e.SendAsync(screen, c.Width, c.Height, ct), ct);
+                    await Macros.PlayAsync(events, times, async e =>
+                    {
+                        if (!e.NeedsPaste()) { await e.SendAsync(screen, c.Width, c.Height, ct); return; }
+                        await screen.SetClipboardAsync(e.Text!, ct);
+                        await _host.ShellAsync(DeviceCommands.Key("paste"), ct);
+                    }, ct);
                 output.WriteLine("Done.");
                 return 0;
             default: throw Usage(usage + "   Record macros in the Halka window.");
