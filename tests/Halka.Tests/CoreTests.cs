@@ -87,6 +87,8 @@ public class ConfigTests
     [Fact]
     public void An_update_waits_while_another_Halka_from_the_same_folder_runs()
     {
+        // Only asked on Windows. On a Mac the copied shell goes on under another name.
+        if (OperatingSystem.IsMacOS()) return;
         var name = "hk" + Environment.ProcessId;
         // Not in the folder for temporary files: Windows may know that by a short and by a long name.
         var folder = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "others", name)).FullName;

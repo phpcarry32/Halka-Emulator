@@ -840,8 +840,12 @@ public sealed class EmulatorHost(HalkaPaths paths)
             if (IsBeingStopped) continue;
             if (action == WatchdogAction.Restart)
             {
-                if (r is not null) Kill(r); else Forget();
-                Start(HalkaConfig.Load(paths), embedded);
+                // Both may take seconds, and the window must stay usable meanwhile.
+                await Task.Run(() =>
+                {
+                    if (r is not null) Kill(r); else Forget();
+                    Start(HalkaConfig.Load(paths), embedded);
+                }, CancellationToken.None);
             }
             onAction(action);
             if (action == WatchdogAction.GiveUp) return;

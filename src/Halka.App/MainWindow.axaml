@@ -410,7 +410,7 @@
 
               <StackPanel Spacing="8" IsVisible="{Binding SettingsOpen}">
                 <TextBlock Classes="note" Text="{Binding L[nextStart]}" />
-                <Grid ColumnDefinitions="*,160" RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
+                <Grid ColumnDefinitions="*,168" RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
                   <TextBlock Text="{Binding L[ram]}" VerticalAlignment="Center" />
                   <ComboBox Grid.Column="1" ItemsSource="{Binding Rams}" SelectedItem="{Binding Ram}" AutomationProperties.Name="{Binding L[ram]}" />
                   <TextBlock Grid.Row="1" Text="{Binding L[cores]}" VerticalAlignment="Center" />
