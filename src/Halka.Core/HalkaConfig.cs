@@ -79,18 +79,11 @@ public sealed record HalkaConfig
     public static HalkaConfig Change(HalkaPaths paths, Func<HalkaConfig, HalkaConfig> change)
     {
         Directory.CreateDirectory(paths.RunDir);
-        using var turn = WaitForTurn(Path.Combine(paths.RunDir, paths.Device + ".config.lock"));
+        using var turn = FileTurn.Wait(Path.Combine(paths.RunDir, paths.Device + ".config.lock"), TimeSpan.FromSeconds(5), "The settings are being changed already. Try again in a moment.");
         var now = Load(paths);
         var next = change(now);
         if (next != now || !File.Exists(paths.ConfigFile)) next.Save(paths);
         return next;
-    }
-
-    static FileStream WaitForTurn(string file)
-    {
-        for (var i = 0; ; i++)
-            try { return new FileStream(file, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
-            catch (IOException) when (i < 250) { Thread.Sleep(20); }
     }
 
     public static readonly string[] Keys =

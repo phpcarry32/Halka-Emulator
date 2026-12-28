@@ -32,6 +32,8 @@ public sealed class HalkaPaths
     public string LicenseFile => Path.Combine(Home, "license-accepted.txt");
     public string RunDir => Path.Combine(Home, "run");
     public string RunFile => Path.Combine(RunDir, Device + ".json");
+    /// <summary>There while the phone is being stopped, so that a watching window does not take its silence for a fault.</summary>
+    public string StoppingFile => Path.Combine(RunDir, Device + ".stopping");
     public string LogFile => Path.Combine(Home, "logs", Device + ".log");
     public string EmulatorExe => Path.Combine(Sdk, "emulator", Exe("emulator"));
     public string AdbExe => Path.Combine(Sdk, "platform-tools", Exe("adb"));
@@ -70,4 +72,7 @@ public sealed class HalkaPaths
 }
 
 /// <summary>An expected failure with a message meant for the user.</summary>
-public sealed class HalkaException(string message) : Exception(message);
+public class HalkaException(string message) : Exception(message);
+
+/// <summary>Somebody stopped the phone while it was starting. That was wanted, so the window shows no error.</summary>
+public sealed class StoppedException() : HalkaException("The phone was stopped while it was starting.");

@@ -115,14 +115,6 @@ public sealed class EmulatorHost(HalkaPaths paths)
     static HashSet<int> BusyPorts() =>
         [.. IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Select((IPEndPoint e) => e.Port)];
 
-    FileStream WaitForTurn()
-    {
-        var file = Path.Combine(paths.RunDir, "start.lock");
-        for (var i = 0; ; i++)
-            try { return new FileStream(file, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
-            catch (IOException) when (i < 400) { Thread.Sleep(50); }
-    }
-
     /// <param name="again">Starts Android from the beginning on the ports of this earlier run, instead of from the quick-start snapshot.</param>
     public RunInfo Start(HalkaConfig config, bool embedded, RunInfo? again = null)
     {
@@ -131,7 +123,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
         if (Current() is { } running) return running;
         Directory.CreateDirectory(paths.RunDir);
         // Two starts at the same moment must not choose the same ports.
-        using var turn = WaitForTurn();
+        using var turn = FileTurn.Wait(Path.Combine(paths.RunDir, "start.lock"), TimeSpan.FromSeconds(20), "Another phone is being started. Try again in a moment.");
         // The window and the terminal may both have been asked to start this phone. A second engine would end at once, and the first would be lost.
         if (Current() is { } meanwhile) return meanwhile;
         PcMemory.Require(paths, config);
@@ -146,15 +138,26 @@ public sealed class EmulatorHost(HalkaPaths paths)
             if (new EmulatorHost(paths.For(other)).Current() is { } o) busy.UnionWith([o.ConsolePort, o.ConsolePort + 1, o.GrpcPort]);
         var (console, grpc) = again is null ? PickPorts(busy) : (again.ConsolePort, again.GrpcPort);
         if (config.EngineGpu == "host") GraphicsCard.PreferFast(paths.EmulatorExe);
-        File.Delete(paths.WrittenFile);
         // Without quick start Android always begins from its disk, which takes longer than a quick start may.
         var fresh = again is not null || MustStartFresh || !config.QuickBoot || SettingsChanged(config);
+        File.Delete(paths.StoppingFile); // left behind by a stop that was broken off
+        var wasOpen = MustStartFresh;
         AtomicFile.Write(paths.OpenFile, fresh ? Fresh : Quick);
-        AtomicFile.Write(paths.StartedWithFile, SnapshotNeeds(config));
-        using var p = Detached.Start(paths.EmulatorExe, BuildArgs(paths.Device, config, console, grpc, embedded, fresh), Env, paths.LogFile);
-        var info = new RunInfo(p.Id, console, grpc, new DateTimeOffset(p.StartTime.ToUniversalTime()), embedded, config.Width, config.Height);
-        AtomicFile.Write(paths.RunFile, JsonSerializer.Serialize(info, HalkaJson.Default.RunInfo));
-        return info;
+        Process p;
+        try { p = Detached.Start(paths.EmulatorExe, BuildArgs(paths.Device, config, console, grpc, embedded, fresh), Env, paths.LogFile); }
+        // No engine ran, so the saved state is as good as before.
+        catch { if (!wasOpen) File.Delete(paths.OpenFile); throw; }
+        using (p)
+            try
+            {
+                File.Delete(paths.WrittenFile);
+                AtomicFile.Write(paths.StartedWithFile, SnapshotNeeds(config));
+                var info = new RunInfo(p.Id, console, grpc, new DateTimeOffset(p.StartTime.ToUniversalTime()), embedded, config.Width, config.Height);
+                AtomicFile.Write(paths.RunFile, JsonSerializer.Serialize(info, HalkaJson.Default.RunInfo));
+                return info;
+            }
+            // An engine that is not written down could never be found and stopped again.
+            catch { try { p.Kill(entireProcessTree: true); } catch (Exception e) when (e is InvalidOperationException or Win32Exception) { } throw; }
     }
 
     const string Fresh = "fresh", Quick = "quick";
@@ -254,6 +257,20 @@ public sealed class EmulatorHost(HalkaPaths paths)
     public async Task StopAsync(CancellationToken ct = default)
     {
         if (Current() is not { } r) { Forget(); return; }
+        try { File.WriteAllText(paths.StoppingFile, ""); }
+        catch (Exception e) when (IsTrouble(e)) { }
+        try { await StopAsync(r, ct); }
+        finally { try { File.Delete(paths.StoppingFile); } catch (Exception e) when (IsTrouble(e)) { } }
+    }
+
+    /// <summary>Somebody, here or in the terminal, is stopping it now, so its silence is no fault. A note left behind by a crash does not count for long.</summary>
+    bool IsBeingStopped => File.Exists(paths.StoppingFile) && DateTime.UtcNow - File.GetLastWriteTimeUtc(paths.StoppingFile) < TimeSpan.FromMinutes(6);
+
+    /// <summary>Not another engine that was started for the same phone meanwhile.</summary>
+    bool Runs(RunInfo r) => Current()?.Pid == r.Pid;
+
+    async Task StopAsync(RunInfo r, CancellationToken ct)
+    {
         // Android keeps new files in memory for a while. Written out first, they survive whatever happens next.
         // Without this only the quick-start snapshot holds them, and a clone or a fresh start would find empty files.
         var wasUp = false;
@@ -267,10 +284,10 @@ public sealed class EmulatorHost(HalkaPaths paths)
             }
         }
         // No answer in time is not a no: Android may be up and only slow. Taken as up, nothing it did can be lost.
-        catch (HalkaException) { wasUp = true; }
+        catch (Exception e) when (IsTrouble(e)) { wasUp = true; }
         // An engine that has only just started does not listen yet, so ask again for a while.
         var asked = false;
-        for (var i = 0; i < 15 && !asked && Current() is not null; i++)
+        for (var i = 0; i < 15 && !asked && Runs(r); i++)
             try
             {
                 using var c = await ConsoleClient.ConnectAsync(r.ConsolePort, ct: ct);
@@ -279,10 +296,10 @@ public sealed class EmulatorHost(HalkaPaths paths)
             }
             catch (HalkaException) { await Task.Delay(1000, ct); }
         // Saving the quick-boot snapshot takes a while; only force it after that.
-        for (var i = 0; asked && i < 360 && Current() is not null; i++) await Task.Delay(500, ct);
-        var byItself = asked && Current() is null;
+        for (var i = 0; asked && i < 360 && Runs(r); i++) await Task.Delay(500, ct);
+        var byItself = asked && !Runs(r);
         Kill(r);
-        if (byItself) SettleSnapshot(r, wasUp);
+        if (byItself && Current() is null) SettleSnapshot(r, wasUp);
     }
 
     public void Kill(RunInfo r)
@@ -293,7 +310,8 @@ public sealed class EmulatorHost(HalkaPaths paths)
             try { p.Kill(entireProcessTree: true); p.WaitForExit(5000); }
             catch (Exception e) when (e is InvalidOperationException or Win32Exception) { }
         }
-        Forget();
+        // Started again from elsewhere meanwhile: without its file nobody would find that engine any more.
+        if (Current() is not { } other || other.Pid == r.Pid) Forget();
     }
 
     public async Task<ShellResult> AdbAsync(RunInfo r, TimeSpan timeout, CancellationToken ct, params string[] args)
@@ -391,7 +409,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
         var isStart = DateTimeOffset.UtcNow - r.StartedAt < limit;
         while (DateTimeOffset.UtcNow < until)
         {
-            if (Current() is null) throw new HalkaException(WhyClosed(LogTail()));
+            r = Current() ?? await FindAgainAsync(ct);
             if (await IsBootedAsync(r, ct))
             {
                 if (canRestart && IsQuickStart() && !await ClockRunsAsync(r, ct)) { await RestartFreshAsync(); continue; }
@@ -408,6 +426,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
                 {
                     // The state saved at the last stop may itself be hung or have no home screen, and would bring that back every time.
                     if (canRestart && isStart && IsQuickStart()) { await RestartFreshAsync(); continue; }
+                    if (Current() is null && (WasStopped || IsBeingStopped)) continue;
                     var left = until - DateTimeOffset.UtcNow;
                     var more = HomeLimit - QuickHome;
                     if (!await WaitHomeAsync(r, left < more ? left : more, ct))
@@ -443,12 +462,27 @@ public sealed class EmulatorHost(HalkaPaths paths)
 
         async Task RestartFreshAsync()
         {
+            // Being stopped, or started over already by the other one who waits for it, the window or the terminal.
+            if (WasStopped || IsBeingStopped) { await Task.Delay(500, ct); return; }
             canRestart = false;
             Kill(r);
             await Task.Delay(1500, ct);
             r = Start(HalkaConfig.Load(paths), r.Hidden, r);
             until = DateTimeOffset.UtcNow + limit;
         }
+    }
+
+    /// <summary>The engine is gone. Started over from elsewhere it is back in a moment; otherwise says whether somebody stopped it.</summary>
+    async Task<RunInfo> FindAgainAsync(CancellationToken ct)
+    {
+        for (var i = 0; i < 20; i++)
+        {
+            await Task.Delay(200, ct);
+            if (Current() is { } r) return r;
+            // Whoever stops it needs a moment to notice that it is off, and removes the file then.
+            if (i > 5 && !WasStopped && !IsBeingStopped) throw new HalkaException(WhyClosed(LogTail()));
+        }
+        throw new StoppedException();
     }
 
     /// <summary>Asks in short questions: one that got lost on its way costs seconds then, not the whole time.</summary>
@@ -781,6 +815,7 @@ public sealed class EmulatorHost(HalkaPaths paths)
                 if (WasStopped) return;
                 continue;
             }
+            if (IsBeingStopped) continue;
             if (r is null && SwitchedOff(LogTail(6))) { Forget(); return; }
             var alive = r is null ? false : await IsAliveAsync(r, ct);
             if (alive is null)
@@ -799,7 +834,10 @@ public sealed class EmulatorHost(HalkaPaths paths)
                 if (r is not null && flushed.Elapsed > TimeSpan.FromMinutes(1)) { await FlushAsync(r, ct); flushed.Restart(); }
                 continue;
             }
+            // Stopped while it was asked: it must not come back.
+            ct.ThrowIfCancellationRequested();
             if (WasStopped) return;
+            if (IsBeingStopped) continue;
             if (action == WatchdogAction.Restart)
             {
                 if (r is not null) Kill(r); else Forget();

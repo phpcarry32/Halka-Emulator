@@ -162,4 +162,144 @@ public class TogetherTests
         Assert.Null(p.Host.Current());
         Assert.False(vm.HasNotice, vm.Notice);
     });
+
+    static RunInfo StartedAgain(FakePhone p)
+    {
+        // Another program found it silent, ended it and started it again.
+        p.TurnOff();
+        p.TurnOn();
+        return p.Host.Current()!;
+    }
+
+    [LinuxFact]
+    public void Ending_an_old_engine_does_not_lose_the_one_started_since()
+    {
+        using var p = new FakePhone();
+        var old = p.Host.Current()!;
+        var now = StartedAgain(p);
+        p.Host.Kill(old);
+        Assert.Equal(now, p.Host.Current());
+    }
+
+    [LinuxFact]
+    public async Task A_phone_started_again_while_a_stop_ends_is_not_lost()
+    {
+        using var p = new FakePhone();
+        using var console = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        console.Start();
+        AtomicFile.Write(p.Paths.RunFile, JsonSerializer.Serialize(p.Host.Current()! with { ConsolePort = ((System.Net.IPEndPoint)console.LocalEndpoint).Port }, HalkaJson.Default.RunInfo));
+        var stop = p.Host.StopAsync();
+        using var c = await console.AcceptTcpClientAsync();
+        using var to = new StreamWriter(c.GetStream()) { AutoFlush = true };
+        using var from = new StreamReader(c.GetStream());
+        await to.WriteAsync("Android Console\r\nOK\r\n");
+        while (await from.ReadLineAsync() is { } line && line != "kill") await to.WriteAsync("OK\r\n");
+        await to.WriteAsync("OK: killing emulator, bye bye\r\n");
+        var now = StartedAgain(p);
+        await stop.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal(now, p.Host.Current());
+    }
+
+    [LinuxFact]
+    public void A_start_that_cannot_be_written_down_leaves_no_engine_behind()
+    {
+        using var p = new FakePhone();
+        p.LetStart(20);
+        var c = HalkaConfig.Load(p.Paths);
+        // The run file cannot be written, so nobody could find the engine again.
+        Directory.CreateDirectory(p.Paths.RunFile);
+        Assert.ThrowsAny<Exception>(() => p.Host.Start(c, true));
+        Assert.DoesNotContain(Process.GetProcessesByName("emulator"), x => File.ReadAllText($"/proc/{x.Id}/cmdline").Contains(p.Paths.Home));
+    }
+
+    [LinuxFact]
+    public void An_engine_that_cannot_be_run_costs_no_quick_start()
+    {
+        using var p = new FakePhone();
+        p.LetStart(20);
+        var c = HalkaConfig.Load(p.Paths);
+        File.WriteAllText(p.Paths.WrittenFile, "");
+        // Longer than the system allows for one argument, so that starting fails before the engine runs.
+        Assert.ThrowsAny<Exception>(() => p.Host.Start(c with { Gpu = new string('x', 1 << 20) }, true));
+        Assert.Equal(0, p.Starts);
+        Assert.False(p.Host.MustStartFresh);
+        Assert.True(File.Exists(p.Paths.WrittenFile));
+    }
+
+    [LinuxFact]
+    public void Only_another_holder_of_a_lock_is_waited_for()
+    {
+        using var h = new TempHome();
+        Directory.CreateDirectory(h.Paths.RunDir);
+        var file = Path.Combine(h.Paths.RunDir, h.Paths.Device + ".config.lock");
+        // Stands for a disk that refuses to write.
+        File.CreateSymbolicLink(file, "/proc/nowhere/lock");
+        var t = Stopwatch.StartNew();
+        Assert.ThrowsAny<IOException>(() => HalkaConfig.Change(h.Paths, c => c));
+        Assert.True(t.ElapsedMilliseconds < 2000);
+        File.Delete(file);
+        using (File.Open(file, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+            Assert.Contains("Try again", Assert.Throws<HalkaException>(() => HalkaConfig.Change(h.Paths, c => c)).Message);
+    }
+
+    [LinuxFact]
+    public Task Stopped_from_the_terminal_while_it_starts_is_no_error() => InWindow((vm, p) =>
+    {
+        p.Hook("[ \"$2\" = sys.boot_completed ] && exit; [ \"$*\" = 'shell echo up' ] && exit 1");
+        vm.Phase = Phase.Off;
+        var start = vm.InitAsync();
+        Until(() => p.Calls > 0);
+        Assert.Equal(Phase.Booting, vm.Phase);
+        // What StopAsync does in the terminal: the engine ends, and a moment later its file goes.
+        p.TurnOff();
+        for (var t = Stopwatch.StartNew(); t.ElapsedMilliseconds < 500; Thread.Sleep(10)) Dispatcher.UIThread.RunJobs();
+        File.Delete(p.Paths.RunFile);
+        Until(() => start.IsCompleted);
+        Assert.Equal(Phase.Off, vm.Phase);
+        Assert.False(vm.HasNotice, vm.Notice);
+    });
+
+    [LinuxFact]
+    public async Task A_phone_that_closes_by_itself_while_starting_is_still_an_error()
+    {
+        using var p = new FakePhone();
+        var run = p.Host.Current()!;
+        p.TurnOff();
+        Assert.Contains("closed while starting", (await Assert.ThrowsAsync<HalkaException>(() => p.Host.WaitBootAsync(run, TimeSpan.FromMinutes(1)))).Message);
+    }
+
+    [LinuxFact]
+    public async Task The_watchdog_leaves_a_phone_alone_that_is_being_stopped()
+    {
+        using var p = new FakePhone();
+        p.LetStart(60);
+        p.TurnOn();
+        p.TurnOff(); // gone, but the one who stops it has not taken its file away yet
+        File.WriteAllText(p.Paths.RunFile.Replace(".json", ".stopping"), "");
+        var starts = p.Starts;
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(18));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => p.Host.WatchAsync(true, _ => { }, end.Token));
+        Assert.Equal(starts, p.Starts);
+    }
+
+    [Fact]
+    public Task After_a_restart_only_the_new_picture_is_drawn() => UiTests.Render("", (vm, _) =>
+    {
+        void Pump(int ms) { for (var t = Stopwatch.StartNew(); t.ElapsedMilliseconds < ms; Thread.Sleep(5)) Dispatcher.UIThread.RunJobs(); }
+        Delegate Event(string name) => (Delegate)typeof(MainViewModel).GetField(name, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(vm)!;
+        using var session = new CancellationTokenSource();
+        using var silent = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        silent.Start();
+        // Nobody listens there any more, so its loop is mostly waiting for the next try.
+        Event("Connected").DynamicInvoke(new RunInfo(1, 5554, 1, DateTimeOffset.UtcNow), session.Token);
+        Pump(300);
+        Event("Disconnected").DynamicInvoke();
+        Event("Connected").DynamicInvoke(new RunInfo(2, 5554, ((System.Net.IPEndPoint)silent.LocalEndpoint).Port, DateTimeOffset.UtcNow), session.Token);
+        var now = vm.Client;
+        Assert.NotNull(now);
+        Pump(1500);
+        Assert.Same(now, vm.Client);
+        session.Cancel();
+        Pump(50);
+    });
 }

@@ -105,7 +105,7 @@ public partial class MainWindow : Window
         vm.CloseRequested = Close;
         vm.Connected += (r, ct) => _ = StreamAsync(r, ct);
         vm.Connected += (_, _) => _sawPicture = false;
-        vm.Disconnected += () => { _screen?.Dispose(); _screen = null; vm.Client = null; Screen.Source = null; _bitmap = null; };
+        vm.Disconnected += () => { _stream++; _screen?.Dispose(); _screen = null; vm.Client = null; Screen.Source = null; _bitmap = null; };
         vm.PropertyChanged += (_, e) =>
         {
             // The panel grows the window instead of squeezing the phone screen.
@@ -423,8 +423,10 @@ public partial class MainWindow : Window
 
     async Task StreamAsync(RunInfo run, CancellationToken ct)
     {
+        // After a restart by the watchdog the loop of the engine before must end, also when it is just waiting for its next try.
+        var mine = ++_stream;
         // The engine opens its control port a little after it starts, and can drop it during a restart.
-        while (!ct.IsCancellationRequested)
+        while (!ct.IsCancellationRequested && mine == _stream)
         {
             ScreenClient? client = null;
             try
@@ -444,10 +446,11 @@ public partial class MainWindow : Window
             }
             catch (Exception e) when (e is RpcException or OperationCanceledException or ObjectDisposedException or IOException or HttpRequestException) { }
             finally { client?.Dispose(); }
-            if (_screen != client) return;
             try { await Task.Delay(500, ct); } catch (OperationCanceledException) { return; }
         }
     }
+
+    int _stream;
 
     public void Show(Frame f)
     {

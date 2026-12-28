@@ -372,6 +372,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
             if (_host.Trouble is { } trouble) Say(trouble, true);
             _ = PollRotationAsync(r, ct);
         }
+        // Stopped from the terminal.
+        catch (StoppedException) when (!ct.IsCancellationRequested) { ShowOff(); return; }
         catch (HalkaException) when (!ct.IsCancellationRequested)
         {
             EndSession();
@@ -382,6 +384,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
         if (Config.Watchdog) _ = Try(() => _host.WatchAsync(true, a => Dispatcher.UIThread.Post(() => OnWatchdog(a, session)), ct));
     }
+
+    void ShowOff() { EndSession(); Phase = Phase.Off; _fleet.NotifyChanged(); }
 
     void OnWatchdog(WatchdogAction a, CancellationTokenSource session)
     {
@@ -401,7 +405,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
         RunningScreen = again.ScreenOr(Config);
         Disconnected?.Invoke();
         Connected?.Invoke(again, session.Token);
-        _ = Try(async () => { await _host.WaitBootAsync(again, WatchdogPolicy.BootLimit, session.Token); session.Token.ThrowIfCancellationRequested(); Phase = Phase.Running; });
+        _ = Try(async () =>
+        {
+            try { await _host.WaitBootAsync(again, WatchdogPolicy.BootLimit, session.Token); }
+            catch (StoppedException) when (_session == session) { ShowOff(); return; }
+            session.Token.ThrowIfCancellationRequested();
+            Phase = Phase.Running;
+        });
     }
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ScreenWidth), nameof(ScreenHeight))] private (int Width, int Height)? _runningScreen;
@@ -444,7 +454,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             MemoryBytes = m;
             // Stopped from the terminal, or gone with nobody watching it: show that it is off. A restart takes a moment, so look more than once.
             gone = IsRunning && run is null && (!Config.Watchdog || _host.WasStopped) ? gone + 1 : 0;
-            if (gone == 3) { EndSession(); Phase = Phase.Off; _fleet.NotifyChanged(); return; }
+            if (gone == 3) { ShowOff(); return; }
             try { await Task.Delay(2000, ct); } catch (OperationCanceledException) { return; }
         }
     }
