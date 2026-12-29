@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/logo.svg" width="96" alt="Halka Emulator logo: a white feather on a sunset">
+<a href="https://apps.microsoft.com/detail/9P6MSJP724X9"><img src="docs/halka-emulator-microsoft-store.jpg" width="100%" alt="Halka Emulator is now in the Microsoft Store: a light, open-source Android emulator for Windows. Free, no ads, open source. Passed Microsoft Store certification"></a>
 
 # Halka Emulator: open-source Android emulator for Windows
 
@@ -11,11 +11,9 @@
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
 
-### [Get it from the Microsoft Store](https://apps.microsoft.com/detail/9P6MSJP724X9) · [Download the installer](https://github.com/phpcarry32/Halka-Emulator/releases/latest/download/HalkaEmulator-win-Setup.exe)
+## [Get it from the Microsoft Store](https://apps.microsoft.com/detail/9P6MSJP724X9) · [Download the installer](https://github.com/phpcarry32/Halka-Emulator/releases/latest/download/HalkaEmulator-win-Setup.exe)
 
 [All downloads](https://github.com/phpcarry32/Halka-Emulator/releases/latest) · [Features](#features) · [Install](#install) · [Terminal commands](#terminal-commands) · [FAQ](#faq)
-
-<a href="https://apps.microsoft.com/detail/9P6MSJP724X9"><img src="docs/halka-emulator-microsoft-store.jpg" width="900" alt="Halka Emulator is now in the Microsoft Store: a light, open-source Android emulator for Windows. Passed Microsoft Store certification"></a>
 
 </div>
 
