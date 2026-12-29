@@ -15,13 +15,15 @@
 
 [All downloads](https://github.com/phpcarry32/Halka-Emulator/releases/latest) · [Features](#features) · [Install](#install) · [Terminal commands](#terminal-commands) · [FAQ](#faq)
 
-<img src="docs/android-17-emulator-windows.jpg" width="900" alt="Halka Emulator with Android 17 on its screen: an incoming test call, the Devices panel with cloned phones, and the tools for recording and macros">
+<a href="https://apps.microsoft.com/detail/9P6MSJP724X9"><img src="docs/halka-emulator-microsoft-store.jpg" width="900" alt="Halka Emulator is now in the Microsoft Store: a light, open-source Android emulator for Windows. Passed Microsoft Store certification"></a>
 
 </div>
 
 Halka Emulator is a free, open-source Android emulator for Windows PCs. It runs Google's official Android system images on Google's own
 Android Emulator engine, in a small borderless window, and you do not need Android Studio. It is made for trying apps, running several Android
 phones side by side, and automating Android from the command line.
+
+<img src="docs/android-17-emulator-windows.jpg" width="900" alt="Halka Emulator with Android 17 on its screen: an incoming test call, the Devices panel with cloned phones, and the tools for recording and macros">
 
 > **Status: early.** Every change is tried automatically on real Android 14 (Windows and Linux) and Android 17 (Linux) in slow virtual machines
 > without a graphics card. Speed, games and
