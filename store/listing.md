@@ -56,6 +56,15 @@ Good to know: the SIM is simulated, so calls and SMS never reach a real network.
 
 Halka is an independent project. It is not made or approved by Google. Android and Google Play are trademarks of Google LLC.
 
+## What's new in this version
+
+• Choose the DNS of each phone, for example one that blocks many ads (Android 9 or newer)
+• A handle above the phone moves the window and changes its size
+• Volume buttons beside the screen, and smaller panels that fit without scrolling
+• Better mouse wheel, touchpad and keyboard, with letters of every language
+• If Chrome stays black: Settings, Graphics, "PC's GPU, Chrome fix"
+• Many fixes for starting and stopping phones
+
 ## Search terms
 
 android emulator, emulator, apk, app testing, virtual phone, adb, android

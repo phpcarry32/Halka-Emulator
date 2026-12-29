@@ -11,7 +11,7 @@
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
 
-### [Download for Windows](https://github.com/phpcarry32/Halka-Emulator/releases/latest/download/HalkaEmulator-win-Setup.exe)
+### [Get it from the Microsoft Store](https://apps.microsoft.com/detail/9P6MSJP724X9) · [Download the installer](https://github.com/phpcarry32/Halka-Emulator/releases/latest/download/HalkaEmulator-win-Setup.exe)
 
 [All downloads](https://github.com/phpcarry32/Halka-Emulator/releases/latest) · [Features](#features) · [Install](#install) · [Terminal commands](#terminal-commands) · [FAQ](#faq)
 
@@ -68,13 +68,16 @@ the clock and the status icons were set with Android's demo mode.</sub>
 
 ### Windows
 
-1. [Download `HalkaEmulator-win-Setup.exe`](https://github.com/phpcarry32/Halka-Emulator/releases/latest/download/HalkaEmulator-win-Setup.exe) and open it. It needs no administrator rights and adds `halka` to your terminal.
-   The installer is not code-signed yet, so Windows SmartScreen may show a warning: choose **More info**, then **Run anyway**.
+1. Install Halka in one of two ways. Both are free, need no administrator rights and add `halka` to your terminal:
+   - **[Microsoft Store](https://apps.microsoft.com/detail/9P6MSJP724X9)**: signed by Microsoft, so Windows shows no warning, and the Store keeps it up to date.
+     New versions come there some days later, and their number begins with 1: 1.3.20 in the Store is Halka 0.3.20.
+   - **[Installer](https://github.com/phpcarry32/Halka-Emulator/releases/latest/download/HalkaEmulator-win-Setup.exe)**: always the newest version. It is not code-signed yet, so Windows SmartScreen may show a warning:
+     choose **More info**, then **Run anyway**.
 2. Open Halka Emulator, read and accept Google's Android SDK license, choose an Android version, and let it download that and the engine
    (about 3 GB for Android 17 with Google Play, about 1.6 GB without Google).
 3. Press **Start**.
 
-New versions arrive inside Halka itself.
+With the installer, new versions arrive inside Halka itself.
 
 ### System requirements
 
